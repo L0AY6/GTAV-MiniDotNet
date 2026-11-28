@@ -42,14 +42,37 @@ jobs:
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
         Remove-Item "output/scripts/*.pdb" -ErrorAction SilentlyContinue
 
-    - name: Build Mono Shim
+    - name: Build ScriptHookVDotNet 1, 2 & 3 Shims
       shell: pwsh
       run: |
         New-Item -ItemType Directory -Force -Path "ShimProj" | Out-Null
         Copy-Item "MonoShim/ScriptHookVDotNet3.cs" "ShimProj/"
-        Set-Content -Path "ShimProj/ScriptHookVDotNet3.csproj" -Value '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net48</TargetFramework><AssemblyName>ScriptHookVDotNet3</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks><LangVersion>latest</LangVersion></PropertyGroup><ItemGroup><Reference Include="System.Windows.Forms"/><Reference Include="System.Drawing"/></ItemGroup></Project>'
-        dotnet build ShimProj/ScriptHookVDotNet3.csproj -c Release -o output/scripts
+        foreach ($asmName in @("ScriptHookVDotNet", "ScriptHookVDotNet2", "ScriptHookVDotNet3")) {
+          Set-Content -Path "ShimProj/Shim.csproj" -Value "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net48</TargetFramework><AssemblyName>$asmName</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks><LangVersion>latest</LangVersion></PropertyGroup><ItemGroup><Reference Include=`"System.Windows.Forms`"/><Reference Include=`"System.Drawing`"/></ItemGroup></Project>"
+          dotnet build ShimProj/Shim.csproj -c Release -o output/scripts
+        }
         Remove-Item "output/scripts/*.pdb" -ErrorAction SilentlyContinue
+
+    - name: Bundle LemonUI & NativeUI Libraries
+      shell: pwsh
+      run: |
+        try {
+          $lemonRel = Invoke-RestMethod -Uri "https://github.com" -Headers @{ "User-Agent" = "GTAV-MiniDotNet" }
+          $lemonAsset = $lemonRel.assets | Where-Object { $_.name -like "*.zip" } | Select-Object -First 1
+          if ($lemonAsset) {
+            Invoke-WebRequest -Uri $lemonAsset.browser_download_url -OutFile "LemonUI.zip"
+            Expand-Archive -Path "LemonUI.zip" -DestinationPath "LemonUI_Temp" -Force
+            Get-ChildItem -Path "LemonUI_Temp" -Recurse -Filter "LemonUI.SHVDN*.dll" | Copy-Item -Destination "output/scripts/" -Force
+          }
+        } catch { Write-Warning "LemonUI fetch skipped: $_" }
+
+        try {
+          $nuiRel = Invoke-RestMethod -Uri "https://github.com" -Headers @{ "User-Agent" = "GTAV-MiniDotNet" }
+          $nuiAsset = $nuiRel.assets | Where-Object { $_.name -eq "NativeUI.dll" } | Select-Object -First 1
+          if ($nuiAsset) {
+            Invoke-WebRequest -Uri $nuiAsset.browser_download_url -OutFile "output/scripts/NativeUI.dll"
+          }
+        } catch { Write-Warning "NativeUI fetch skipped: $_" }
 
     - name: Compile ASI
       shell: cmd

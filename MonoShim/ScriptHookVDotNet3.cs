@@ -106,7 +106,7 @@ namespace GTA.Native
         public static implicit operator InputArgument(bool v) => new InputArgument(v);
         public static implicit operator InputArgument(string v) => new InputArgument(v);
     }
-    public static unsafe class Function
+        public static unsafe class Function
     {
         public static void Call(Hash hash, params InputArgument[] args) => Call((ulong)hash, args);
         public static void Call(ulong hash, params InputArgument[] args)
@@ -196,8 +196,7 @@ namespace GTA
     public static class Audio
     {
         public static void PlaySoundFrontend(string soundName, string setName) => Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, soundName, setName, true);
-    }
-        public unsafe class HandlingData
+    }    public unsafe class HandlingData
     {
         private readonly IntPtr _ptr;
         public HandlingData(IntPtr ptr) { _ptr = ptr; }
@@ -288,8 +287,7 @@ namespace GTA
             for (int i = 0; i < count; i++) l[i] = new Vehicle(buf[i]);
             return l;
         }
-    }
-        public class ScriptSettings
+    }    public class ScriptSettings
     {
         private readonly string _path;
         public ScriptSettings(string path) { _path = path; }
@@ -382,64 +380,50 @@ namespace GTA
                     catch (Exception ex) { Log($"[DLL Error] {name}: {ex}"); }
                 }
 
-                CompileCsFilesInProcess(scriptsDir);
+                CompileCsFilesClean(scriptsDir);
             }
             catch (Exception ex) { Log($"[Fatal Init Error] {ex}"); }
         }
 
-        private static void CompileCsFilesInProcess(string scriptsDir)
+        private static void CompileCsFilesClean(string scriptsDir)
         {
             string[] csFiles = Directory.GetFiles(scriptsDir, "*.cs");
             if (csFiles.Length == 0) return;
 
-            try
+            for (int i = 0; i < csFiles.Length; i++)
             {
-                string monoCSharpPath = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5", "Mono.CSharp.dll");
-                if (!File.Exists(monoCSharpPath)) { Log("[CS Error] Mono.CSharp.dll missing"); return; }
-
-                Assembly mcAsm = Assembly.LoadFrom(monoCSharpPath);
-                Type settingsType = mcAsm.GetType("Mono.CSharp.CompilerSettings");
-                Type printerType = mcAsm.GetType("Mono.CSharp.StreamReportPrinter");
-                Type ctxType = mcAsm.GetType("Mono.CSharp.CompilerContext");
-                Type evalType = mcAsm.GetType("Mono.CSharp.Evaluator");
-
-                MethodInfo refAsm = evalType.GetMethod("ReferenceAssembly");
-                var argTypes = (Type[])Array.CreateInstance(typeof(Type), 1);
-                argTypes.SetValue(typeof(string), 0);
-                MethodInfo runMethod = evalType.GetMethod("Run", argTypes);
-
-                for (int i = 0; i < csFiles.Length; i++)
+                string file = (string)csFiles.GetValue(i);
+                try
                 {
-                    string file = (string)csFiles.GetValue(i);
-                    try
+                    using (var provider = new Microsoft.CSharp.CSharpCodeProvider())
                     {
-                        var sw = new StringWriter();
-                        object settings = Activator.CreateInstance(settingsType);
-                        object printer = Activator.CreateInstance(printerType, sw);
-                        object ctx = Activator.CreateInstance(ctxType, settings, printer);
-                        object eval = Activator.CreateInstance(evalType, ctx);
+                        var cp = new System.CodeDom.Compiler.CompilerParameters
+                        {
+                            GenerateInMemory = true,
+                            GenerateExecutable = false,
+                            CompilerOptions = "/unsafe /nostdlib"
+                        };
 
-                        var p1 = (object[])Array.CreateInstance(typeof(object), 1);
-                        p1.SetValue(Assembly.GetExecutingAssembly(), 0);
-                        refAsm.Invoke(eval, p1);
+                        string mono45 = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
+                        cp.ReferencedAssemblies.Add(Path.Combine(mono45, "mscorlib.dll"));
+                        cp.ReferencedAssemblies.Add(Path.Combine(mono45, "System.dll"));
+                        cp.ReferencedAssemblies.Add(Path.Combine(mono45, "System.Core.dll"));
+                        cp.ReferencedAssemblies.Add(Assembly.GetExecutingAssembly().Location);
 
-                        string code = File.ReadAllText(file);
-                        var codeArr = (object[])Array.CreateInstance(typeof(object), 1);
-                        codeArr.SetValue(code, 0);
-                        runMethod.Invoke(eval, codeArr);
-
-                        string errors = sw.ToString();
-                        if (!string.IsNullOrEmpty(errors)) Log($"[CS Compile Log] {Path.GetFileName(file)}: {errors}");
+                        var res = provider.CompileAssemblyFromSource(cp, File.ReadAllText(file));
+                        if (res.Errors.HasErrors)
+                        {
+                            foreach (System.CodeDom.Compiler.CompilerError err in res.Errors)
+                                Log($"[CS Error] {Path.GetFileName(file)} ({err.Line}): {err.ErrorText}");
+                        }
+                        else if (res.CompiledAssembly != null)
+                        {
+                            RegisterScriptsFromAssembly(res.CompiledAssembly, file);
+                        }
                     }
-                    catch (Exception exFile) { Log($"[CS File Error] {Path.GetFileName(file)}: {exFile.InnerException ?? exFile}"); }
                 }
-
-                foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
-                {
-                    if (a.FullName.StartsWith("eval-")) RegisterScriptsFromAssembly(a, Path.Combine(scriptsDir, "InMemoryScripts.cs"));
-                }
+                catch (Exception ex) { Log($"[CS Host Error] {Path.GetFileName(file)}: {ex.InnerException ?? ex}"); }
             }
-            catch (Exception ex) { Log($"[CS Host Error] {ex.InnerException ?? ex}"); }
         }
 
         private static void RegisterScriptsFromAssembly(Assembly asm, string sourcePath)
@@ -484,3 +468,6 @@ namespace GTA
         }
     }
 }
+
+    
+    

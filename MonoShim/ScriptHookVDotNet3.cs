@@ -6,7 +6,18 @@ using System.Runtime.InteropServices;
 
 namespace System.Windows.Forms
 {
-    public enum Keys { None = 0, Back = 8, ShiftKey = 16, ControlKey = 17, Menu = 18, Home = 36, Left = 37, Up = 38, Right = 39, Down = 40, F2 = 113, F4 = 115, F5 = 116, F7 = 118, F8 = 119, F9 = 120 }
+    public enum Keys
+    {
+        None = 0, Back = 8, Tab = 9, Enter = 13, Return = 13, ShiftKey = 16, ControlKey = 17, Menu = 18, Pause = 19,
+        Escape = 27, Space = 32, PageUp = 33, PageDown = 34, End = 35, Home = 36, Left = 37, Up = 38, Right = 39, Down = 40,
+        Insert = 45, Delete = 46,
+        D0 = 48, D1 = 49, D2 = 50, D3 = 51, D4 = 52, D5 = 53, D6 = 54, D7 = 55, D8 = 56, D9 = 57,
+        A = 65, B = 66, C = 67, D = 68, E = 69, F = 70, G = 71, H = 72, I = 73, J = 74, K = 75, L = 76, M = 77,
+        N = 78, O = 79, P = 80, Q = 81, R = 82, S = 83, T = 84, U = 85, V = 86, W = 87, X = 88, Y = 89, Z = 90,
+        NumPad0 = 96, NumPad1 = 97, NumPad2 = 98, NumPad3 = 99, NumPad4 = 100, NumPad5 = 101, NumPad6 = 102, NumPad7 = 103, NumPad8 = 104, NumPad9 = 105,
+        F1 = 112, F2 = 113, F3 = 114, F4 = 115, F5 = 116, F6 = 117, F7 = 118, F8 = 119, F9 = 120, F10 = 121, F11 = 122, F12 = 123,
+        LShiftKey = 160, RShiftKey = 161, LControlKey = 162, RControlKey = 163
+    }
     public class KeyEventArgs : EventArgs { public Keys KeyCode { get; } public KeyEventArgs(Keys k) { KeyCode = k; } }
     public delegate void KeyEventHandler(object sender, KeyEventArgs e);
     public static class Cursor
@@ -25,7 +36,13 @@ namespace GTA.Math
     {
         public float X, Y, Z;
         public Vector3(float x, float y, float z) { X = x; Y = y; Z = z; }
+        public float Length() => (float)System.Math.Sqrt(X * X + Y * Y + Z * Z);
+        public float DistanceTo(Vector3 o) => (this - o).Length();
+        public static Vector3 Zero => new Vector3(0f, 0f, 0f);
+        public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
         public static Vector3 operator *(Vector3 a, float d) => new Vector3(a.X * d, a.Y * d, a.Z * d);
+        public static Vector3 operator /(Vector3 a, float d) => new Vector3(a.X / d, a.Y / d, a.Z / d);
     }
 }
 
@@ -45,7 +62,17 @@ namespace GTA.Native
         SET_TEXT_CENTRE = 0xC02F4DBFB51D988B, ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME = 0x6C188BE134E074AA,
         END_TEXT_COMMAND_DISPLAY_TEXT = 0xCD015E5BB0D96A57, BEGIN_TEXT_COMMAND_THEFEED_POST = 0x202709F4C58A0424,
         END_TEXT_COMMAND_THEFEED_POST_TICKER = 0x2ED7843F8F801023, BEGIN_TEXT_COMMAND_PRINT = 0xB87A37EEB7FAA67D,
-        END_TEXT_COMMAND_PRINT = 0x9D77056A530643F6
+        END_TEXT_COMMAND_PRINT = 0x9D77056A530643F6,
+        BEGIN_TEXT_COMMAND_GET_SCREEN_WIDTH_OF_DISPLAY_TEXT = 0x54CE8AC98E120CAB,
+        END_TEXT_COMMAND_GET_SCREEN_WIDTH_OF_DISPLAY_TEXT = 0x85F061DA64ED2F67,
+        SET_VEHICLE_TYRES_CAN_BURST = 0xEB9DC3C7D8596C46, GET_VEHICLE_TYRES_CAN_BURST = 0x678B9BB8C3F05FEB,
+        SET_VEHICLE_WHEELS_CAN_BREAK = 0x29B18B4FD460CA8F, SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED = 0x4C7028DBE24A0345,
+        SET_VEHICLE_ENGINE_CAN_DEGRADE = 0x983765856F2564F9, SET_VEHICLE_STRONG = 0x3E8C8727991A8A0B,
+        SET_ENTITY_PROOFS = 0xFAEE099C6F890BB8, GET_ENTITY_HEALTH = 0xEEF059FAD016D209,
+        SET_ENTITY_HEALTH = 0x6B76DC1F3AE6E6A3, GET_ENTITY_SPEED = 0xD5037BA82E12416F,
+        SET_VEHICLE_FIXED = 0x115722B1B9C14C1C, GET_VEHICLE_ENGINE_HEALTH = 0xC45D23BAF168AAB8,
+        SET_VEHICLE_ENGINE_HEALTH = 0x45F6D8EEF34ABEF1, GET_VEHICLE_BODY_HEALTH = 0xF271147EB7B40F12,
+        SET_VEHICLE_BODY_HEALTH = 0xB77D05AC8C78AADB, PLAY_SOUND_FRONTEND = 0x67C540AA08E4A6F5
     }
 
     public class InputArgument
@@ -114,6 +141,7 @@ namespace GTA.UI
             Function.Call(Hash.ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME, msg);
             Function.Call(Hash.END_TEXT_COMMAND_THEFEED_POST_TICKER, imp, cache);
         }
+        public static void Show(string msg, bool blinking = false) => PostTicker(msg, blinking);
     }
     public static class Screen
     {
@@ -132,11 +160,11 @@ namespace GTA
     using GTA.Native;
     using System.Windows.Forms;
 
-    public enum Control { Attack = 24, Attack2 = 257, Aim = 25, LookLeftRight = 1, LookUpDown = 2, FrontendUp = 172, FrontendDown = 173, FrontendLeft = 174, FrontendRight = 175, FrontendAccept = 201, FrontendX = 203, FrontendY = 204, FrontendLb = 205, FrontendRb = 206, CursorAccept = 237 }
+    public enum Control { Attack = 24, Attack2 = 257, Aim = 25, LookLeftRight = 1, LookUpDown = 2, FrontendUp = 172, FrontendDown = 173, FrontendLeft = 174, FrontendRight = 175, FrontendAccept = 201, FrontendCancel = 202, FrontendX = 203, FrontendY = 204, FrontendLb = 205, FrontendRb = 206, CursorAccept = 237 }
     public enum VehicleClass { Compacts = 0, Sedans = 1, SUVs = 2, Coupes = 3, Muscle = 4, SportsClassics = 5, Sports = 6, Super = 7, Motorcycles = 8, OffRoad = 9, Industrial = 10, Utility = 11, Vans = 12, Cycles = 13, Boats = 14, Helicopters = 15, Planes = 16, Service = 17, Emergency = 18, Military = 19, Commercial = 20, Trains = 21 }
     public enum BlipSprite { Standard = 1, PersonalVehicleCar = 225, Garage = 357, Bennys = 446 }
     public enum BlipColor { White = 0, Red = 1, Green = 2, Blue = 3, Yellow = 5, Purple = 7 }
-    public struct Model { public int Hash { get; } public Model(int hash) { Hash = hash; } }
+    public struct Model { public int Hash { get; } public Model(int hash) { Hash = hash; } public static implicit operator Model(int h) => new Model(h); }
 
     public class Camera
     {
@@ -164,6 +192,11 @@ namespace GTA
         public bool Exists() => Handle != 0;
         public void Delete() { }
     }
+
+    public static class Audio
+    {
+        public static void PlaySoundFrontend(string soundName, string setName) => Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, soundName, setName, true);
+    }
         public unsafe class HandlingData
     {
         private readonly IntPtr _ptr;
@@ -172,7 +205,11 @@ namespace GTA
         private float R(int o) => IsValid ? *(float*)(_ptr + o) : 0f;
         private void W(int o, float v) { if (IsValid && !float.IsNaN(v) && !float.IsInfinity(v)) *(float*)(_ptr + o) = v; }
         public float Mass { get => R(0x0C); set => W(0x0C, value); }
-        public Vector3 InertiaMultiplier { get => new Vector3(R(0x30), R(0x34), R(0x38)); set { } }
+        public Vector3 InertiaMultiplier { get => new Vector3(R(0x30), R(0x34), R(0x38)); set { W(0x30, value.X); W(0x34, value.Y); W(0x38, value.Z); } }
+        public float CollisionDamageMultiplier { get => R(0xF0); set => W(0xF0, value); }
+        public float WeaponDamageMultiplier { get => R(0xF4); set => W(0xF4, value); }
+        public float DeformationDamageMultiplier { get => R(0xF8); set => W(0xF8, value); }
+        public float EngineDamageMultiplier { get => R(0xFC); set => W(0xFC, value); }
         public float SuspensionForce { get => R(0xBC); set => W(0xBC, value); }
         public float SuspensionCompressionDamping { get => R(0xC0); set => W(0xC0, value); }
         public float SuspensionReboundDamping { get => R(0xC4); set => W(0xC4, value); }
@@ -192,7 +229,19 @@ namespace GTA
         public Model Model => new Model(Function.Call<int>(Hash.GET_ENTITY_MODEL, Handle));
         public VehicleClass ClassType => (VehicleClass)Function.Call<int>(Hash.GET_VEHICLE_CLASS, Handle);
         public string DisplayName => Function.Call<string>(Hash.GET_DISPLAY_NAME_FROM_VEHICLE_MODEL, Model.Hash);
+        public float Speed => Function.Call<float>(Hash.GET_ENTITY_SPEED, Handle);
+        public int Health { get => Function.Call<int>(Hash.GET_ENTITY_HEALTH, Handle); set => Function.Call(Hash.SET_ENTITY_HEALTH, Handle, value, 0); }
+        public float EngineHealth { get => Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, Handle); set => Function.Call(Hash.SET_VEHICLE_ENGINE_HEALTH, Handle, value); }
+        public float BodyHealth { get => Function.Call<float>(Hash.GET_VEHICLE_BODY_HEALTH, Handle); set => Function.Call(Hash.SET_VEHICLE_BODY_HEALTH, Handle, value); }
+        public void Repair() => Function.Call(Hash.SET_VEHICLE_FIXED, Handle);
         public void PlaceOnGround() => Function.Call(Hash.SET_VEHICLE_ON_GROUND_PROPERLY, Handle);
+        public bool CanTiresBurst { get => Function.Call<bool>(Hash.GET_VEHICLE_TYRES_CAN_BURST, Handle); set => Function.Call(Hash.SET_VEHICLE_TYRES_CAN_BURST, Handle, value); }
+        public bool CanWheelsBreak { get => true; set => Function.Call(Hash.SET_VEHICLE_WHEELS_CAN_BREAK, Handle, value); }
+        public bool CanBeVisiblyDamaged { get => true; set => Function.Call(Hash.SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED, Handle, value); }
+        public bool CanEngineDegrade { get => true; set => Function.Call(Hash.SET_VEHICLE_ENGINE_CAN_DEGRADE, Handle, value); }
+        public bool IsAxlesStrong { get => false; set => Function.Call(Hash.SET_VEHICLE_STRONG, Handle, value); }
+        public bool IsFireProof { get => false; set => Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, value, IsExplosionProof, false, false, false, false, false); }
+        public bool IsExplosionProof { get => false; set => Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, IsFireProof, value, false, false, false, false, false); }
         public HandlingData HandlingData
         {
             get
@@ -362,23 +411,27 @@ namespace GTA
                 for (int i = 0; i < csFiles.Length; i++)
                 {
                     string file = (string)csFiles.GetValue(i);
-                    var sw = new StringWriter();
-                    object settings = Activator.CreateInstance(settingsType);
-                    object printer = Activator.CreateInstance(printerType, sw);
-                    object ctx = Activator.CreateInstance(ctxType, settings, printer);
-                    object eval = Activator.CreateInstance(evalType, ctx);
+                    try
+                    {
+                        var sw = new StringWriter();
+                        object settings = Activator.CreateInstance(settingsType);
+                        object printer = Activator.CreateInstance(printerType, sw);
+                        object ctx = Activator.CreateInstance(ctxType, settings, printer);
+                        object eval = Activator.CreateInstance(evalType, ctx);
 
-                    var p1 = (object[])Array.CreateInstance(typeof(object), 1);
-                    p1.SetValue(Assembly.GetExecutingAssembly(), 0);
-                    refAsm.Invoke(eval, p1);
+                        var p1 = (object[])Array.CreateInstance(typeof(object), 1);
+                        p1.SetValue(Assembly.GetExecutingAssembly(), 0);
+                        refAsm.Invoke(eval, p1);
 
-                    string code = File.ReadAllText(file);
-                    var codeArr = (object[])Array.CreateInstance(typeof(object), 1);
-                    codeArr.SetValue(code, 0);
-                    runMethod.Invoke(eval, codeArr);
+                        string code = File.ReadAllText(file);
+                        var codeArr = (object[])Array.CreateInstance(typeof(object), 1);
+                        codeArr.SetValue(code, 0);
+                        runMethod.Invoke(eval, codeArr);
 
-                    string errors = sw.ToString();
-                    if (!string.IsNullOrEmpty(errors)) Log($"[CS Compile Log] {Path.GetFileName(file)}: {errors}");
+                        string errors = sw.ToString();
+                        if (!string.IsNullOrEmpty(errors)) Log($"[CS Compile Log] {Path.GetFileName(file)}: {errors}");
+                    }
+                    catch (Exception exFile) { Log($"[CS File Error] {Path.GetFileName(file)}: {exFile.InnerException ?? exFile}"); }
                 }
 
                 foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())

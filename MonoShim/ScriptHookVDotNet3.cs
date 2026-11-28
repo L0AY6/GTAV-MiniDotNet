@@ -7,6 +7,8 @@ using System.Runtime.InteropServices;
 namespace System.Windows.Forms
 {
     public enum Keys { None = 0, Back = 8, ShiftKey = 16, ControlKey = 17, Menu = 18, Home = 36, Left = 37, Up = 38, Right = 39, Down = 40, F2 = 113, F4 = 115, F5 = 116, F7 = 118, F8 = 119, F9 = 120 }
+    public class KeyEventArgs : EventArgs { public Keys KeyCode { get; } public KeyEventArgs(Keys k) { KeyCode = k; } }
+    public delegate void KeyEventHandler(object sender, KeyEventArgs e);
     public static class Cursor
     {
         [DllImport("user32.dll")] static extern bool GetCursorPos(out System.Drawing.Point lpPoint);
@@ -209,11 +211,55 @@ namespace GTA
         }
     }
 
+    public class ScriptSettings
+    {
+        private readonly string _path;
+        public ScriptSettings(string path) { _path = path; }
+        public static ScriptSettings Load(string path) => new ScriptSettings(path);
+        public T GetValue<T>(string section, string name, T defaultValue)
+        {
+            try
+            {
+                if (!File.Exists(_path)) return defaultValue;
+                bool inSec = false;
+                foreach (var raw in File.ReadAllLines(_path))
+                {
+                    string line = raw.Trim();
+                    if (line.StartsWith("[") && line.EndsWith("]"))
+                        inSec = line.Substring(1, line.Length - 2).Equals(section, StringComparison.OrdinalIgnoreCase);
+                    else if (inSec && line.Contains("="))
+                    {
+                        var sep = (char[])Array.CreateInstance(typeof(char), 1);
+                        sep.SetValue('=', 0);
+                        var kv = line.Split(sep, 2);
+                        string k = (string)kv.GetValue(0);
+                        string v = (string)kv.GetValue(1);
+                        if (k.Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+                            return (T)Convert.ChangeType(v.Trim(), typeof(T));
+                    }
+                }
+            }
+            catch { }
+            return defaultValue;
+        }
+        public void SetValue<T>(string section, string name, T value) { }
+        public void Save() { }
+    }
+
     public abstract class Script
     {
+        private ScriptSettings _settings;
+        public string Filename { get; set; } = "";
         public string BaseDirectory => Path.Combine(Directory.GetCurrentDirectory(), "scripts");
+        public ScriptSettings Settings => _settings ?? (_settings = ScriptSettings.Load(Path.ChangeExtension(Filename, ".ini")));
+        public int Interval { get; set; } = 0;
         public event EventHandler Tick;
+        public event EventHandler Aborted;
+        public event System.Windows.Forms.KeyEventHandler KeyDown;
+        public event System.Windows.Forms.KeyEventHandler KeyUp;
         public void OnTickInternal() { Tick?.Invoke(this, EventArgs.Empty); }
+        public void Abort() { Aborted?.Invoke(this, EventArgs.Empty); }
+        protected void Wait(int ms) { }
     }
 
     public static class MonoBridgeHost
@@ -250,7 +296,7 @@ namespace GTA
                     try
                     {
                         Assembly asm = Assembly.LoadFrom(dll);
-                        RegisterScriptsFromAssembly(asm, name);
+                        RegisterScriptsFromAssembly(asm, dll);
                     }
                     catch (Exception ex) { Log($"[DLL Error] {name}: {ex}"); }
                 }
@@ -272,14 +318,8 @@ namespace GTA
                 string outDll = Path.Combine(scriptsDir, "RuntimeScripts.compiled.dll");
                 string shimDll = Assembly.GetExecutingAssembly().Location;
 
-                if (!File.Exists(monoExe) || !File.Exists(mcsExe))
-                {
-                    Log($"[CS Error] Missing compiler: mono={File.Exists(monoExe)} mcs={File.Exists(mcsExe)}");
-                    return;
-                }
-
                 string quotedFiles = "";
-                for (int i = 0; i < csFiles.Length; i++) quotedFiles += $" \"{csFiles[i]}\"";
+                for (int i = 0; i < csFiles.Length; i++) quotedFiles += $" \"{(string)csFiles.GetValue(i)}\"";
 
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
@@ -293,22 +333,23 @@ namespace GTA
 
                 using (var proc = System.Diagnostics.Process.Start(psi))
                 {
-                    string err = proc.StandardError.ReadToEnd();
+                    string stdOut = proc.StandardOutput.ReadToEnd();
+                    string stdErr = proc.StandardError.ReadToEnd();
                     proc.WaitForExit();
                     if (proc.ExitCode != 0 || !File.Exists(outDll))
                     {
-                        Log($"[CS Compile Error] {err}");
+                        Log($"[CS Compile Error] {stdOut} {stdErr}");
                         return;
                     }
                 }
 
                 Assembly compiledAsm = Assembly.LoadFrom(outDll);
-                RegisterScriptsFromAssembly(compiledAsm, "RuntimeScripts.cs");
+                RegisterScriptsFromAssembly(compiledAsm, Path.Combine(scriptsDir, "RuntimeScripts.cs"));
             }
             catch (Exception ex) { Log($"[CS Host Error] {ex}"); }
         }
 
-        private static void RegisterScriptsFromAssembly(Assembly asm, string sourceName)
+        private static void RegisterScriptsFromAssembly(Assembly asm, string sourcePath)
         {
             foreach (Type t in asm.GetTypes())
             {
@@ -317,8 +358,9 @@ namespace GTA
                     try
                     {
                         Script s = (Script)Activator.CreateInstance(t);
+                        s.Filename = sourcePath;
                         _scripts.Add(s);
-                        Log($"[Mono Loaded] {t.Name} from {sourceName}");
+                        Log($"[Mono Loaded] {t.Name} from {Path.GetFileName(sourcePath)}");
                     }
                     catch (Exception ex)
                     {

@@ -138,6 +138,19 @@ namespace GTA
     public enum BlipColor { White = 0, Red = 1, Green = 2, Blue = 3, Yellow = 5, Purple = 7 }
     public struct Model { public int Hash { get; } public Model(int hash) { Hash = hash; } }
 
+    public class Camera
+    {
+        public int Handle { get; }
+        public Camera(int handle) { Handle = handle; }
+        public Vector3 Position { get; set; }
+        public Vector3 Rotation { get; set; }
+        public float FieldOfView { get; set; } = 50f;
+        public bool IsActive { get; set; }
+        public bool Exists() => Handle != 0;
+        public void Delete() { }
+        public void PointAt(Vector3 target) { }
+    }
+
     public class Blip
     {
         public int Handle { get; }
@@ -339,36 +352,31 @@ namespace GTA
                 Type ctxType = mcAsm.GetType("Mono.CSharp.CompilerContext");
                 Type evalType = mcAsm.GetType("Mono.CSharp.Evaluator");
 
-                var sw = new StringWriter();
-                object settings = Activator.CreateInstance(settingsType);
-                object printer = Activator.CreateInstance(printerType, sw);
-                object ctx = Activator.CreateInstance(ctxType, settings, printer);
-                object eval = Activator.CreateInstance(evalType, ctx);
-
-                MethodInfo refAsm = evalType.GetMethod("ReferenceAssembly");
-                var p1 = (object[])Array.CreateInstance(typeof(object), 1); p1.SetValue(Assembly.GetExecutingAssembly(), 0);
-                var p2 = (object[])Array.CreateInstance(typeof(object), 1); p2.SetValue(typeof(System.Drawing.Point).Assembly, 0);
-                var p3 = (object[])Array.CreateInstance(typeof(object), 1); p3.SetValue(typeof(System.Windows.Forms.Keys).Assembly, 0);
-                refAsm.Invoke(eval, p1);
-                refAsm.Invoke(eval, p2);
-                refAsm.Invoke(eval, p3);
-
-                var argTypes = (Type[])Array.CreateInstance(typeof(Type), 1); argTypes.SetValue(typeof(string), 0);
+                var argTypes = (Type[])Array.CreateInstance(typeof(Type), 1);
+                argTypes.SetValue(typeof(string), 0);
                 MethodInfo runMethod = evalType.GetMethod("Run", argTypes);
 
                 for (int i = 0; i < csFiles.Length; i++)
                 {
                     string file = (string)csFiles.GetValue(i);
+                    var sw = new StringWriter();
+                    object settings = Activator.CreateInstance(settingsType);
+                    object printer = Activator.CreateInstance(printerType, sw);
+                    object ctx = Activator.CreateInstance(ctxType, settings, printer);
+                    object eval = Activator.CreateInstance(evalType, ctx);
+
                     string code = File.ReadAllText(file);
-                    var codeArr = (object[])Array.CreateInstance(typeof(object), 1); codeArr.SetValue(code, 0);
+                    var codeArr = (object[])Array.CreateInstance(typeof(object), 1);
+                    codeArr.SetValue(code, 0);
                     runMethod.Invoke(eval, codeArr);
+
                     string errors = sw.ToString();
                     if (!string.IsNullOrEmpty(errors)) Log($"[CS Compile Log] {Path.GetFileName(file)}: {errors}");
                 }
 
                 foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
                 {
-                    if (a.FullName.StartsWith("eval-")) RegisterScriptsFromAssembly(a, Path.Combine(scriptsDir, "RuntimeScripts.cs"));
+                    if (a.FullName.StartsWith("eval-")) RegisterScriptsFromAssembly(a, Path.Combine(scriptsDir, "InMemoryScripts.cs"));
                 }
             }
             catch (Exception ex) { Log($"[CS Host Error] {ex.InnerException ?? ex}"); }

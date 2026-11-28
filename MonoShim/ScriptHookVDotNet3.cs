@@ -79,7 +79,6 @@ namespace GTA.Native
         public static implicit operator InputArgument(bool v) => new InputArgument(v);
         public static implicit operator InputArgument(string v) => new InputArgument(v);
     }
-
     public static unsafe class Function
     {
         public static void Call(Hash hash, params InputArgument[] args) => Call((ulong)hash, args);
@@ -103,6 +102,7 @@ namespace GTA.Native
         }
     }
 }
+
 namespace GTA.UI
 {
     using GTA.Native;
@@ -134,9 +134,24 @@ namespace GTA
 
     public enum Control { Attack = 24, Attack2 = 257, Aim = 25, LookLeftRight = 1, LookUpDown = 2, FrontendUp = 172, FrontendDown = 173, FrontendLeft = 174, FrontendRight = 175, FrontendAccept = 201, FrontendX = 203, FrontendY = 204, FrontendLb = 205, FrontendRb = 206, CursorAccept = 237 }
     public enum VehicleClass { Compacts = 0, Sedans = 1, SUVs = 2, Coupes = 3, Muscle = 4, SportsClassics = 5, Sports = 6, Super = 7, Motorcycles = 8, OffRoad = 9, Industrial = 10, Utility = 11, Vans = 12, Cycles = 13, Boats = 14, Helicopters = 15, Planes = 16, Service = 17, Emergency = 18, Military = 19, Commercial = 20, Trains = 21 }
+    public enum BlipSprite { Standard = 1, PersonalVehicleCar = 225, Garage = 357, Bennys = 446 }
+    public enum BlipColor { White = 0, Red = 1, Green = 2, Blue = 3, Yellow = 5, Purple = 7 }
     public struct Model { public int Hash { get; } public Model(int hash) { Hash = hash; } }
 
-    public unsafe class HandlingData
+    public class Blip
+    {
+        public int Handle { get; }
+        public Blip(int handle) { Handle = handle; }
+        public Vector3 Position { get; set; }
+        public BlipSprite Sprite { get; set; }
+        public BlipColor Color { get; set; }
+        public string Name { get; set; } = "";
+        public bool IsShortRange { get; set; }
+        public float Scale { get; set; } = 1f;
+        public bool Exists() => Handle != 0;
+        public void Delete() { }
+    }
+        public unsafe class HandlingData
     {
         private readonly IntPtr _ptr;
         public HandlingData(IntPtr ptr) { _ptr = ptr; }
@@ -188,7 +203,8 @@ namespace GTA
     }
 
     public class Player { public Ped Character => new Ped(Function.Call<int>(Hash.PLAYER_PED_ID)); }
-        public static class Game
+
+    public static class Game
     {
         public static Player Player { get; } = new Player();
         public static int GameTime => Function.Call<int>(Hash.GET_GAME_TIMER);
@@ -200,6 +216,7 @@ namespace GTA
 
     public static class World
     {
+        public static Blip CreateBlip(Vector3 position) => new Blip(1) { Position = position };
         public static Vehicle[] GetAllVehicles()
         {
             int[] buf = (int[])Array.CreateInstance(typeof(int), 256);
@@ -210,8 +227,7 @@ namespace GTA
             return l;
         }
     }
-
-    public class ScriptSettings
+        public class ScriptSettings
     {
         private readonly string _path;
         public ScriptSettings(string path) { _path = path; }
@@ -290,6 +306,7 @@ namespace GTA
                     if (name.Equals("MiniDotNet.Core.dll", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("ScriptHookVDotNet3.dll", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("NativeUI.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("LemonUI", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("RuntimeScripts.compiled.dll", StringComparison.OrdinalIgnoreCase) ||
                         name.EndsWith(".mod.dll", StringComparison.OrdinalIgnoreCase)) continue;
 
@@ -301,52 +318,60 @@ namespace GTA
                     catch (Exception ex) { Log($"[DLL Error] {name}: {ex}"); }
                 }
 
-                CompileCsFiles(scriptsDir);
+                CompileCsFilesInProcess(scriptsDir);
             }
             catch (Exception ex) { Log($"[Fatal Init Error] {ex}"); }
         }
 
-        private static void CompileCsFiles(string scriptsDir)
+        private static void CompileCsFilesInProcess(string scriptsDir)
         {
             string[] csFiles = Directory.GetFiles(scriptsDir, "*.cs");
             if (csFiles.Length == 0) return;
 
             try
             {
-                string monoExe = Path.Combine(scriptsDir, "mono", "mini", "mono.exe");
-                string mcsExe = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5", "mcs.exe");
-                string outDll = Path.Combine(scriptsDir, "RuntimeScripts.compiled.dll");
-                string shimDll = Assembly.GetExecutingAssembly().Location;
+                string monoCSharpPath = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5", "Mono.CSharp.dll");
+                if (!File.Exists(monoCSharpPath)) { Log("[CS Error] Mono.CSharp.dll missing"); return; }
 
-                string quotedFiles = "";
-                for (int i = 0; i < csFiles.Length; i++) quotedFiles += $" \"{(string)csFiles.GetValue(i)}\"";
+                Assembly mcAsm = Assembly.LoadFrom(monoCSharpPath);
+                Type settingsType = mcAsm.GetType("Mono.CSharp.CompilerSettings");
+                Type printerType = mcAsm.GetType("Mono.CSharp.StreamReportPrinter");
+                Type ctxType = mcAsm.GetType("Mono.CSharp.CompilerContext");
+                Type evalType = mcAsm.GetType("Mono.CSharp.Evaluator");
 
-                var psi = new System.Diagnostics.ProcessStartInfo
+                var sw = new StringWriter();
+                object settings = Activator.CreateInstance(settingsType);
+                object printer = Activator.CreateInstance(printerType, sw);
+                object ctx = Activator.CreateInstance(ctxType, settings, printer);
+                object eval = Activator.CreateInstance(evalType, ctx);
+
+                MethodInfo refAsm = evalType.GetMethod("ReferenceAssembly");
+                var p1 = (object[])Array.CreateInstance(typeof(object), 1); p1.SetValue(Assembly.GetExecutingAssembly(), 0);
+                var p2 = (object[])Array.CreateInstance(typeof(object), 1); p2.SetValue(typeof(System.Drawing.Point).Assembly, 0);
+                var p3 = (object[])Array.CreateInstance(typeof(object), 1); p3.SetValue(typeof(System.Windows.Forms.Keys).Assembly, 0);
+                refAsm.Invoke(eval, p1);
+                refAsm.Invoke(eval, p2);
+                refAsm.Invoke(eval, p3);
+
+                var argTypes = (Type[])Array.CreateInstance(typeof(Type), 1); argTypes.SetValue(typeof(string), 0);
+                MethodInfo runMethod = evalType.GetMethod("Run", argTypes);
+
+                for (int i = 0; i < csFiles.Length; i++)
                 {
-                    FileName = monoExe,
-                    Arguments = $"\"{mcsExe}\" -unsafe -target:library -r:\"{shimDll}\" -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -out:\"{outDll}\"{quotedFiles}",
-                    UseShellExecute = false,
-                    RedirectStandardError = true,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-
-                using (var proc = System.Diagnostics.Process.Start(psi))
-                {
-                    string stdOut = proc.StandardOutput.ReadToEnd();
-                    string stdErr = proc.StandardError.ReadToEnd();
-                    proc.WaitForExit();
-                    if (proc.ExitCode != 0 || !File.Exists(outDll))
-                    {
-                        Log($"[CS Compile Error] {stdOut} {stdErr}");
-                        return;
-                    }
+                    string file = (string)csFiles.GetValue(i);
+                    string code = File.ReadAllText(file);
+                    var codeArr = (object[])Array.CreateInstance(typeof(object), 1); codeArr.SetValue(code, 0);
+                    runMethod.Invoke(eval, codeArr);
+                    string errors = sw.ToString();
+                    if (!string.IsNullOrEmpty(errors)) Log($"[CS Compile Log] {Path.GetFileName(file)}: {errors}");
                 }
 
-                Assembly compiledAsm = Assembly.LoadFrom(outDll);
-                RegisterScriptsFromAssembly(compiledAsm, Path.Combine(scriptsDir, "RuntimeScripts.cs"));
+                foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (a.FullName.StartsWith("eval-")) RegisterScriptsFromAssembly(a, Path.Combine(scriptsDir, "RuntimeScripts.cs"));
+                }
             }
-            catch (Exception ex) { Log($"[CS Host Error] {ex}"); }
+            catch (Exception ex) { Log($"[CS Host Error] {ex.InnerException ?? ex}"); }
         }
 
         private static void RegisterScriptsFromAssembly(Assembly asm, string sourcePath)

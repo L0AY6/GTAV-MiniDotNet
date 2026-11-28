@@ -317,6 +317,8 @@ namespace GTA
                 {
                     string name = Path.GetFileName(dll);
                     if (name.Equals("MiniDotNet.Core.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("ScriptHookVDotNet.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("ScriptHookVDotNet2.dll", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("ScriptHookVDotNet3.dll", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("NativeUI.dll", StringComparison.OrdinalIgnoreCase) ||
                         name.StartsWith("LemonUI", StringComparison.OrdinalIgnoreCase) ||
@@ -352,6 +354,7 @@ namespace GTA
                 Type ctxType = mcAsm.GetType("Mono.CSharp.CompilerContext");
                 Type evalType = mcAsm.GetType("Mono.CSharp.Evaluator");
 
+                MethodInfo refAsm = evalType.GetMethod("ReferenceAssembly");
                 var argTypes = (Type[])Array.CreateInstance(typeof(Type), 1);
                 argTypes.SetValue(typeof(string), 0);
                 MethodInfo runMethod = evalType.GetMethod("Run", argTypes);
@@ -364,6 +367,10 @@ namespace GTA
                     object printer = Activator.CreateInstance(printerType, sw);
                     object ctx = Activator.CreateInstance(ctxType, settings, printer);
                     object eval = Activator.CreateInstance(evalType, ctx);
+
+                    var p1 = (object[])Array.CreateInstance(typeof(object), 1);
+                    p1.SetValue(Assembly.GetExecutingAssembly(), 0);
+                    refAsm.Invoke(eval, p1);
 
                     string code = File.ReadAllText(file);
                     var codeArr = (object[])Array.CreateInstance(typeof(object), 1);

@@ -106,7 +106,7 @@ namespace GTA.Native
         public static implicit operator InputArgument(bool v) => new InputArgument(v);
         public static implicit operator InputArgument(string v) => new InputArgument(v);
     }
-        public static unsafe class Function
+    public static unsafe class Function
     {
         public static void Call(Hash hash, params InputArgument[] args) => Call((ulong)hash, args);
         public static void Call(ulong hash, params InputArgument[] args)
@@ -196,7 +196,8 @@ namespace GTA
     public static class Audio
     {
         public static void PlaySoundFrontend(string soundName, string setName) => Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, soundName, setName, true);
-    }    public unsafe class HandlingData
+    }
+        public unsafe class HandlingData
     {
         private readonly IntPtr _ptr;
         public HandlingData(IntPtr ptr) { _ptr = ptr; }
@@ -287,7 +288,8 @@ namespace GTA
             for (int i = 0; i < count; i++) l[i] = new Vehicle(buf[i]);
             return l;
         }
-    }    public class ScriptSettings
+    }
+        public class ScriptSettings
     {
         private readonly string _path;
         public ScriptSettings(string path) { _path = path; }
@@ -395,7 +397,9 @@ namespace GTA
                 string file = (string)csFiles.GetValue(i);
                 try
                 {
-                    using (var provider = new Microsoft.CSharp.CSharpCodeProvider())
+                    var provOpts = new Dictionary<string, string>();
+                    provOpts.Add("CompilerDirectoryPath", Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5"));
+                    using (var provider = new Microsoft.CSharp.CSharpCodeProvider(provOpts))
                     {
                         var cp = new System.CodeDom.Compiler.CompilerParameters
                         {
@@ -468,6 +472,3 @@ namespace GTA
         }
     }
 }
-
-    
-    

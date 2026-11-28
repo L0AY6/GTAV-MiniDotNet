@@ -11,6 +11,21 @@ namespace MiniDotNet.Core
         public string FilePath { get; set; } = "";
         public bool IsEnabled { get; set; } = true;
         public bool HasError { get; set; } = false;
+        public bool IsOverlayOption { get; set; } = false;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MEMORYSTATUSEX
+    {
+        public uint dwLength;
+        public uint dwMemoryLoad;
+        public ulong ullTotalPhys;
+        public ulong ullAvailPhys;
+        public ulong ullTotalPageFile;
+        public ulong ullAvailPageFile;
+        public ulong ullTotalVirtual;
+        public ulong ullAvailVirtual;
+        public ulong ullAvailExtendedVirtual;
     }
 
     public static unsafe class ScriptEngine
@@ -18,9 +33,21 @@ namespace MiniDotNet.Core
         private static bool _initialized = false;
         private static int _waitFrames = 0;
         private static bool _menuOpen = false;
+        private static bool _showOverlay = true;
         private static int _selectedIndex = 0;
         private static int _lastInputTime = 0;
         private static readonly List<ModEntry> _mods = new List<ModEntry>();
+
+        // Performance metrics
+        private static int _lastFrameTick = 0;
+        private static int _fpsSampleStart = 0;
+        private static int _fpsFrames = 0;
+        private static int _currentFps = 0;
+        private static int _avgFps = 0;
+        private static long _totalFpsSamples = 0;
+        private static long _fpsSum = 0;
+        private static float _frameTimeMs = 0f;
+        private static uint _ramPercent = 0;
 
         private static delegate* unmanaged[Cdecl]<ulong, void> _nativeInit;
         private static delegate* unmanaged[Cdecl]<ulong, void> _nativePush64;
@@ -31,6 +58,10 @@ namespace MiniDotNet.Core
 
         [DllImport("user32.dll")]
         private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
 
         private static readonly IntPtr[] _strRing = InitRing();
         private static int _ringIdx = 0;
@@ -75,6 +106,13 @@ namespace MiniDotNet.Core
         private static void ScanMods()
         {
             _mods.Clear();
+            _mods.Add(new ModEntry
+            {
+                Name = "Performance Overlay",
+                IsEnabled = _showOverlay,
+                IsOverlayOption = true
+            });
+
             string scriptsDir = Path.Combine(Directory.GetCurrentDirectory(), "scripts");
             if (!Directory.Exists(scriptsDir)) return;
 
@@ -82,11 +120,12 @@ namespace MiniDotNet.Core
             {
                 string name = Path.GetFileName(file);
                 if (name.Equals("MiniDotNet.Core.dll", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("ScriptHookVDotNet.dll", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("ScriptHookVDotNet2.dll", StringComparison.OrdinalIgnoreCase) ||
                     name.Equals("ScriptHookVDotNet3.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("System.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("System.Core.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("mscorlib.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("Microsoft.CSharp.dll", StringComparison.OrdinalIgnoreCase)) continue;
+                    name.Equals("NativeUI.dll", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("LemonUI", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("RuntimeScripts.compiled.dll", StringComparison.OrdinalIgnoreCase)) continue;
 
                 if (name.EndsWith(".mod.dll", StringComparison.OrdinalIgnoreCase) ||
                     name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
@@ -102,13 +141,55 @@ namespace MiniDotNet.Core
                     });
                 }
             }
-
-            if (_mods.Count == 0)
+        }
+        private static void UpdateMetrics(int now)
+        {
+            if (_lastFrameTick > 0)
             {
-                _mods.Add(new ModEntry { Name = "No Mods Found in /scripts", IsEnabled = false, HasError = false });
+                int delta = now - _lastFrameTick;
+                if (delta > 0 && delta < 1000) _frameTimeMs = delta;
+            }
+            _lastFrameTick = now;
+
+            _fpsFrames++;
+            if (_fpsSampleStart == 0) _fpsSampleStart = now;
+
+            int elapsed = now - _fpsSampleStart;
+            if (elapsed >= 500)
+            {
+                _currentFps = (int)((_fpsFrames * 1000L) / elapsed);
+                _fpsFrames = 0;
+                _fpsSampleStart = now;
+
+                if (_currentFps > 0 && _currentFps < 300)
+                {
+                    _fpsSum += _currentFps;
+                    _totalFpsSamples++;
+                    _avgFps = (int)(_fpsSum / _totalFpsSamples);
+                }
+
+                MEMORYSTATUSEX mem = new MEMORYSTATUSEX { dwLength = (uint)sizeof(MEMORYSTATUSEX) };
+                if (GlobalMemoryStatusEx(ref mem))
+                {
+                    _ramPercent = mem.dwMemoryLoad;
+                }
             }
         }
-                [UnmanagedCallersOnly(EntryPoint = "OnTick")]
+
+        private static void DrawPerformanceOverlay()
+        {
+            float x = 0.135f, y = 0.022f, w = 0.25f, h = 0.026f;
+            CallNative(0x3A618A217E5154F0, F2U(x), F2U(y), F2U(w), F2U(h), 12, 12, 18, 200);
+
+            int r = _currentFps >= 30 ? 80 : (_currentFps >= 20 ? 255 : 255);
+            int g = _currentFps >= 30 ? 235 : (_currentFps >= 20 ? 200 : 70);
+            int b = _currentFps >= 30 ? 120 : 70;
+
+            string stats = $"FPS: {_currentFps}  |  AVG: {_avgFps}  |  {_frameTimeMs:0.0} ms  |  RAM: {_ramPercent}%";
+            DrawText(stats, x - 0.118f, y - 0.010f, 0.27f, r, g, b, 255, false);
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "OnTick")]
         public static void OnTick()
         {
             if (_waitFrames < 200)
@@ -124,6 +205,12 @@ namespace MiniDotNet.Core
             }
 
             int now = (int)CallNative(0x9CD27B0045628463);
+
+            if (_showOverlay)
+            {
+                UpdateMetrics(now);
+                DrawPerformanceOverlay();
+            }
 
             bool f2Key = (GetAsyncKeyState(0x71) & 0x8000) != 0;
             bool rb = CallNative(0xF3A21BCD95725A4A, 2, 206) != 0 || CallNative(0xF3A21BCD95725A4A, 0, 44) != 0;
@@ -188,7 +275,12 @@ namespace MiniDotNet.Core
             else if (right)
             {
                 var mod = _mods[_selectedIndex];
-                if (!mod.HasError && !string.IsNullOrEmpty(mod.FilePath))
+                if (mod.IsOverlayOption)
+                {
+                    _showOverlay = !_showOverlay;
+                    mod.IsEnabled = _showOverlay;
+                }
+                else if (!mod.HasError && !string.IsNullOrEmpty(mod.FilePath))
                 {
                     _menuOpen = false;
                     byte vk = mod.Name.Contains("Suspension", StringComparison.OrdinalIgnoreCase) ? (byte)0x76 : (byte)0x74;
@@ -200,7 +292,12 @@ namespace MiniDotNet.Core
             else if (select)
             {
                 var mod = _mods[_selectedIndex];
-                if (!mod.HasError && !string.IsNullOrEmpty(mod.FilePath))
+                if (mod.IsOverlayOption)
+                {
+                    _showOverlay = !_showOverlay;
+                    mod.IsEnabled = _showOverlay;
+                }
+                else if (!mod.HasError && !string.IsNullOrEmpty(mod.FilePath))
                 {
                     mod.IsEnabled = !mod.IsEnabled;
                 }
@@ -223,7 +320,7 @@ namespace MiniDotNet.Core
 
             float subY = y + 0.038f;
             CallNative(0x3A618A217E5154F0, F2U(x), F2U(subY), F2U(w), F2U(0.022f), 15, 15, 20, 240);
-            DrawText("LOADED MODS", x - 0.098f, subY - 0.009f, 0.26f, 180, 140, 255, 255, false);
+            DrawText("OPTIONS & MODS", x - 0.098f, subY - 0.009f, 0.26f, 180, 140, 255, 255, false);
             DrawText($"{_selectedIndex + 1}/{_mods.Count}", x + 0.075f, subY - 0.009f, 0.26f, 200, 200, 200, 255, false);
 
             float itemY = subY + 0.026f;
@@ -245,7 +342,7 @@ namespace MiniDotNet.Core
                 {
                     DrawText("Error", x - 0.098f, itemY + 0.002f, 0.25f, 255, 60, 60, 255, false);
                 }
-                else if (!string.IsNullOrEmpty(m.FilePath))
+                else
                 {
                     string status = m.IsEnabled ? "ON" : "OFF";
                     int sr = m.IsEnabled ? 50 : 220, sg = m.IsEnabled ? 210 : 70, sb = m.IsEnabled ? 100 : 70;

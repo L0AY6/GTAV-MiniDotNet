@@ -3,12 +3,10 @@ using System.IO;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.CodeDom.Compiler;
-using Microsoft.CSharp;
 
 namespace System.Windows.Forms
 {
-    public enum Keys { None = 0, Back = 8, ShiftKey = 16, ControlKey = 17, Menu = 18, Home = 36, Left = 37, Up = 38, Right = 39, Down = 40, F2 = 113, F4 = 115, F7 = 118, F8 = 119, F9 = 120 }
+    public enum Keys { None = 0, Back = 8, ShiftKey = 16, ControlKey = 17, Menu = 18, Home = 36, Left = 37, Up = 38, Right = 39, Down = 40, F2 = 113, F4 = 115, F5 = 116, F7 = 118, F8 = 119, F9 = 120 }
     public static class Cursor
     {
         [DllImport("user32.dll")] static extern bool GetCursorPos(out System.Drawing.Point lpPoint);
@@ -233,49 +231,81 @@ namespace GTA
         {
             if (_loaded) return;
             _loaded = true;
-            string scriptsDir = Path.Combine(Directory.GetCurrentDirectory(), "scripts");
-            if (!Directory.Exists(scriptsDir)) return;
-
             Log("=== Mono Bridge Starting ===");
 
-            foreach (string dll in Directory.GetFiles(scriptsDir, "*.dll"))
+            try
             {
-                string name = Path.GetFileName(dll);
-                if (name.Equals("MiniDotNet.Core.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("ScriptHookVDotNet3.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.EndsWith(".mod.dll", StringComparison.OrdinalIgnoreCase)) continue;
+                string scriptsDir = Path.Combine(Directory.GetCurrentDirectory(), "scripts");
+                if (!Directory.Exists(scriptsDir)) return;
 
-                try
+                foreach (string dll in Directory.GetFiles(scriptsDir, "*.dll"))
                 {
-                    Assembly asm = Assembly.LoadFrom(dll);
-                    RegisterScriptsFromAssembly(asm, name);
-                }
-                catch (Exception ex) { Log($"[DLL Error] {name}: {ex.Message}"); }
-            }
+                    string name = Path.GetFileName(dll);
+                    if (name.Equals("MiniDotNet.Core.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("ScriptHookVDotNet3.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("NativeUI.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("RuntimeScripts.compiled.dll", StringComparison.OrdinalIgnoreCase) ||
+                        name.EndsWith(".mod.dll", StringComparison.OrdinalIgnoreCase)) continue;
 
+                    try
+                    {
+                        Assembly asm = Assembly.LoadFrom(dll);
+                        RegisterScriptsFromAssembly(asm, name);
+                    }
+                    catch (Exception ex) { Log($"[DLL Error] {name}: {ex}"); }
+                }
+
+                CompileCsFiles(scriptsDir);
+            }
+            catch (Exception ex) { Log($"[Fatal Init Error] {ex}"); }
+        }
+
+        private static void CompileCsFiles(string scriptsDir)
+        {
             string[] csFiles = Directory.GetFiles(scriptsDir, "*.cs");
-            if (csFiles.Length > 0)
-            {
-                try
-                {
-                    var provider = new CSharpCodeProvider();
-                    var parameters = new CompilerParameters { GenerateInMemory = true, GenerateExecutable = false };
-                    parameters.ReferencedAssemblies.Add("System.dll");
-                    parameters.ReferencedAssemblies.Add("System.Core.dll");
-                    parameters.ReferencedAssemblies.Add(Assembly.GetExecutingAssembly().Location);
+            if (csFiles.Length == 0) return;
 
-                    CompilerResults results = provider.CompileAssemblyFromFile(parameters, csFiles);
-                    if (results.Errors.HasErrors)
+            try
+            {
+                string monoExe = Path.Combine(scriptsDir, "mono", "mini", "mono.exe");
+                string mcsExe = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5", "mcs.exe");
+                string outDll = Path.Combine(scriptsDir, "RuntimeScripts.compiled.dll");
+                string shimDll = Assembly.GetExecutingAssembly().Location;
+
+                if (!File.Exists(monoExe) || !File.Exists(mcsExe))
+                {
+                    Log($"[CS Error] Missing compiler: mono={File.Exists(monoExe)} mcs={File.Exists(mcsExe)}");
+                    return;
+                }
+
+                string quotedFiles = "";
+                for (int i = 0; i < csFiles.Length; i++) quotedFiles += $" \"{csFiles[i]}\"";
+
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = monoExe,
+                    Arguments = $"\"{mcsExe}\" -unsafe -target:library -r:\"{shimDll}\" -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -out:\"{outDll}\"{quotedFiles}",
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    string err = proc.StandardError.ReadToEnd();
+                    proc.WaitForExit();
+                    if (proc.ExitCode != 0 || !File.Exists(outDll))
                     {
-                        foreach (CompilerError err in results.Errors) Log($"[CS Compile Error] {err.ErrorText}");
-                    }
-                    else
-                    {
-                        RegisterScriptsFromAssembly(results.CompiledAssembly, "RuntimeScripts.cs");
+                        Log($"[CS Compile Error] {err}");
+                        return;
                     }
                 }
-                catch (Exception ex) { Log($"[CS Host Error] {ex.Message}"); }
+
+                Assembly compiledAsm = Assembly.LoadFrom(outDll);
+                RegisterScriptsFromAssembly(compiledAsm, "RuntimeScripts.cs");
             }
+            catch (Exception ex) { Log($"[CS Host Error] {ex}"); }
         }
 
         private static void RegisterScriptsFromAssembly(Assembly asm, string sourceName)
@@ -290,19 +320,26 @@ namespace GTA
                         _scripts.Add(s);
                         Log($"[Mono Loaded] {t.Name} from {sourceName}");
                     }
-                    catch (Exception ex) { Log($"[Init Error] {t.Name}: {ex.Message}"); }
+                    catch (Exception ex)
+                    {
+                        Log($"[Init Error] {t.Name}: {ex.InnerException ?? ex}");
+                    }
                 }
             }
         }
 
         public static void TickAll()
         {
-            if (!_loaded) InitializeAll();
-            for (int i = 0; i < _scripts.Count; i++)
+            try
             {
-                try { _scripts[i].OnTickInternal(); }
-                catch { }
+                if (!_loaded) InitializeAll();
+                for (int i = 0; i < _scripts.Count; i++)
+                {
+                    try { _scripts[i].OnTickInternal(); }
+                    catch { }
+                }
             }
+            catch (Exception ex) { Log($"[Tick Error] {ex}"); }
         }
 
         public static void Log(string msg)

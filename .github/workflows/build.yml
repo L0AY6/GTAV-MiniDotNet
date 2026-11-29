@@ -21,16 +21,20 @@ jobs:
     - name: Setup MSVC Compiler
       uses: ilammy/msvc-dev-cmd@v1
 
+    - name: Setup Mono Runtime
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path "output/scripts/mono" | Out-Null
+        Invoke-WebRequest -Uri "https://mono-project.com" -OutFile "mono.msi"
+        Start-Process msiexec.exe -Wait -ArgumentList '/a mono.msi /qn TARGETDIR="C:\MonoExtract"'
+        Copy-Item "C:\MonoExtract\Mono\bin\mono-2.0-sgen.dll" "output/scripts/mono/" -Force
+        Copy-Item "C:\MonoExtract\Mono\lib" "output/scripts/mono/" -Recurse -Force
+        Copy-Item "C:\MonoExtract\Mono\etc" "output/scripts/mono/" -Recurse -Force
+
     - name: Build MiniDotNet Core Engine (Native AOT)
       shell: pwsh
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
-
-    - name: Compile C++ ASI Loader (MiniDotNet.asi)
-      shell: cmd
-      run: |
-        if not exist output mkdir output
-        cl /LD /EHsc /O2 /MT /std:c++17 Loader/dllmain.cpp /Fe:output/MiniDotNet.asi
 
     - name: Download Official ScriptHookVDotNet v3.6.0 Source
       shell: pwsh
@@ -121,32 +125,34 @@ jobs:
 
         Set-Content -Path "$coreDir/MonoBridgeHost.cs" -Value $bridgeCode -Encoding UTF8
 
-    - name: Compile Official ScriptHookVDotNet2.dll & ScriptHookVDotNet3.dll
+    - name: Compile Official ScriptHookVDotNet, v2 & v3
       shell: pwsh
       run: |
         $srcRoot = "shvdn_src/scripthookvdotnet-3.6.0/source"
         $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         
-        # 1. Build Core Assembly (ScriptHookVDotNet.dll)
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
         & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet.dll" `
           /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll `
           $coreFiles
 
-        # 2. Build Official API v2 (ScriptHookVDotNet2.dll)
         $v2Files = Get-ChildItem -Path "$srcRoot/scripting_v2" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
         & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet2.dll" `
           /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
           /r:"output/scripts/ScriptHookVDotNet.dll" `
           $v2Files
 
-        # 3. Build Official API v3 (ScriptHookVDotNet3.dll + MonoBridgeHost)
         $v3Files = Get-ChildItem -Path "$srcRoot/scripting_v3" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
         $bridgeFile = "$srcRoot/core/MonoBridgeHost.cs"
         & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet3.dll" `
           /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll `
           /r:"output/scripts/ScriptHookVDotNet.dll" `
           $v3Files $bridgeFile
+
+    - name: Compile C++ ASI Loader (MiniDotNet.asi)
+      shell: cmd
+      run: |
+        cl /LD /EHsc /O2 /MT /std:c++17 Loader/dllmain.cpp /Fe:output/MiniDotNet.asi
 
     - name: Upload Built Mod Artifacts
       uses: actions/upload-artifact@v4

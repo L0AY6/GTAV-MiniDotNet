@@ -520,11 +520,10 @@ namespace GTA
             catch (Exception ex) { Log($"[Tick Error] {ex}"); }
         }
 
-        public static void Log(string msg)
+                public static void Log(string msg)
         {
             try { File.AppendAllText("MiniDotNet_Mono.log", $"[{DateTime.Now:HH:mm:ss}] {msg}{Environment.NewLine}"); }
             catch { }
         }
     }
-    }
-    
+}

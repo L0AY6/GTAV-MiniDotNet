@@ -162,6 +162,8 @@ namespace GTA
 
     public enum Control { Attack = 24, Attack2 = 257, Aim = 25, LookLeftRight = 1, LookUpDown = 2, FrontendUp = 172, FrontendDown = 173, FrontendLeft = 174, FrontendRight = 175, FrontendAccept = 201, FrontendCancel = 202, FrontendX = 203, FrontendY = 204, FrontendLb = 205, FrontendRb = 206, CursorAccept = 237 }
     public enum VehicleClass { Compacts = 0, Sedans = 1, SUVs = 2, Coupes = 3, Muscle = 4, SportsClassics = 5, Sports = 6, Super = 7, Motorcycles = 8, OffRoad = 9, Industrial = 10, Utility = 11, Vans = 12, Cycles = 13, Boats = 14, Helicopters = 15, Planes = 16, Service = 17, Emergency = 18, Military = 19, Commercial = 20, Trains = 21 }
+    public enum VehicleColor { MetallicBlack = 0, MetallicGraphiteBlack = 1, MetallicBlackSteel = 2, MetallicDarkSilver = 3, MetallicSilver = 4, MetallicBlueSilver = 5, MetallicSteelGray = 6, MetallicShadowSilver = 7, MetallicStoneSilver = 8, MetallicMidnightSilver = 9, MetallicGunMetal = 10, MetallicAnthraciteGray = 11, MatteBlack = 12, MatteGray = 13, MatteLightGray = 14, UtilBlack = 15, UtilBlackPoly = 16, UtilDarkSilver = 17, UtilSilver = 18, UtilGunMetal = 19, UtilShadowSilver = 20, WornBlack = 21, WornGraphite = 22, WornSilverGray = 23, WornSilver = 24, WornBlueSilver = 25, WornShadowSilver = 26, MetallicRed = 27, MetallicTorinoRed = 28, MetallicFormulaRed = 29, MetallicBlazeRed = 30, MetallicGracefulRed = 31, MetallicGarnetRed = 32, MetallicDesertRed = 33, MetallicCabernetRed = 34, MetallicCandyRed = 35, MetallicSunriseOrange = 36, MetallicClassicGold = 37, MetallicOrange = 38, MatteRed = 39, MatteDarkRed = 40, MatteOrange = 41, MatteYellow = 42, UtilRed = 43, UtilBrightRed = 44, UtilGarnetRed = 45, WornRed = 46, WornGoldenRed = 47, WornDarkRed = 48, MetallicDarkGreen = 49, MetallicRacingGreen = 50, MetallicSeaGreen = 51, MetallicOliveGreen = 52, MetallicGreen = 53, MetallicGasolineBlueGreen = 54, MatteLimeGreen = 55, UtilDarkGreen = 56, UtilGreen = 57, WornDarkGreen = 58, WornGreen = 59, WornSeaWash = 60, MetallicMidnightBlue = 61, MetallicDarkBlue = 62, MetallicSaxonyBlue = 63, MetallicBlue = 64, MetallicMarinerBlue = 65, MetallicHarborBlue = 66, MetallicDiamondBlue = 67, MetallicSurfBlue = 68, MetallicNauticalBlue = 69, MetallicBrightBlue = 70, MetallicPurpleBlue = 71, MetallicSpinnakerBlue = 72, MetallicUltraBlue = 73, UtilDarkBlue = 75, UtilMidnightBlue = 76, UtilBlue = 77, UtilSeaFoamBlue = 78, UtilLightningBlue = 79, UtilMauiBluePoly = 80, UtilBrightBlue = 81, MatteDarkBlue = 82, MatteBlue = 83, MatteMidnightBlue = 84, WornDarkBlue = 85, WornBlue = 86, WornLightBlue = 87, MetallicTaxiYellow = 88, MetallicRaceYellow = 89, MetallicBronze = 90, MetallicYellowBird = 91, MetallicLime = 92, MetallicChampagne = 93, MetallicPuebloBeige = 94, MetallicDarkIvory = 95, MetallicChocoBrown = 96, MetallicGoldenBrown = 97, MetallicLightBrown = 98, MetallicStrawBeige = 99, MetallicMossBrown = 100, MetallicBistonBrown = 101, MetallicBeechwood = 102, MetallicDarkBeechwood = 103, MetallicChocoOrange = 104, MetallicBeachSand = 105, MetallicSunBleechedSand = 106, MetallicCream = 107, UtilBrown = 108, UtilMediumBrown = 109, UtilLightBrown = 110, MetallicWhite = 111, MetallicFrostWhite = 112, WornHoneyBeige = 113, WornBrown = 114, WornDarkBrown = 115, WornStrawBeige = 116, BrushedSteel = 117, BrushedBlackSteel = 118, BrushedAluminium = 119, Chrome = 120, WornOffWhite = 121, UtilOffWhite = 122, WornOrange = 123, WornLightOrange = 124, MetallicSecuricorGreen = 125, WornTaxiYellow = 126, PoliceCarBlue = 127, MatteGreen = 128, MatteBrown = 129, MatteWhite = 131, WornWhite = 132, WornOliveArmyGreen = 133, PureWhite = 134, HotPink = 135, Salmonpink = 136, MetallicVermillionPink = 137, Orange = 138, Green = 139, Blue = 140, MettalicBlackBlue = 141, MetallicBlackPurple = 142, MetallicBlackRed = 143, HunterGreen = 144, MetallicPurple = 145, MetaillicVDarkBlue = 146, ModshopBlack1 = 147, MattePurple = 148, MatteDarkPurple = 149, MetallicLavaRed = 150, MatteForestGreen = 151, MatteOliveDrab = 152, MatteDesertBrown = 153, MatteDesertTan = 154, MatteFoliageGreen = 155, DefaultAlloyColor = 156, EpsilonBlue = 157, PureGold = 158, BrushedGold = 159 }
+    public enum VehicleWheelType { Sport = 0, Muscle = 1, Lowrider = 2, SUV = 3, Offroad = 4, Tuner = 5, BikeWheels = 6, HighEnd = 7, BennysOriginals = 8, BennysBespoke = 9, OpenWheel = 10, Street = 11, Track = 12 }
     public enum BlipSprite { Standard = 1, PersonalVehicleCar = 225, Garage = 357, Bennys = 446 }
     public enum BlipColor { White = 0, Red = 1, Green = 2, Blue = 3, Yellow = 5, Purple = 7 }
     public struct Model { public int Hash { get; } public Model(int hash) { Hash = hash; } public static implicit operator Model(int h) => new Model(h); }
@@ -382,52 +384,71 @@ namespace GTA
                     catch (Exception ex) { Log($"[DLL Error] {name}: {ex}"); }
                 }
 
-                CompileCsFilesClean(scriptsDir);
+                CompileCsFilesInProcess(scriptsDir);
             }
             catch (Exception ex) { Log($"[Fatal Init Error] {ex}"); }
         }
 
-        private static void CompileCsFilesClean(string scriptsDir)
+        private static void CompileCsFilesInProcess(string scriptsDir)
         {
             string[] csFiles = Directory.GetFiles(scriptsDir, "*.cs");
             if (csFiles.Length == 0) return;
 
-            for (int i = 0; i < csFiles.Length; i++)
+            try
             {
-                string file = (string)csFiles.GetValue(i);
-                try
+                string monoCSharpPath = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5", "Mono.CSharp.dll");
+                if (!File.Exists(monoCSharpPath)) { Log("[CS Error] Mono.CSharp.dll missing"); return; }
+
+                Assembly mcAsm = Assembly.LoadFrom(monoCSharpPath);
+                Type settingsType = mcAsm.GetType("Mono.CSharp.CompilerSettings");
+                Type printerType = mcAsm.GetType("Mono.CSharp.StreamReportPrinter");
+                Type ctxType = mcAsm.GetType("Mono.CSharp.CompilerContext");
+                Type evalType = mcAsm.GetType("Mono.CSharp.Evaluator");
+
+                MethodInfo refAsm = evalType.GetMethod("ReferenceAssembly");
+                var argTypes = (Type[])Array.CreateInstance(typeof(Type), 1);
+                argTypes.SetValue(typeof(string), 0);
+                MethodInfo runMethod = evalType.GetMethod("Run", argTypes);
+
+                var loadedAsms = new HashSet<string>();
+                foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies()) loadedAsms.Add(a.FullName);
+
+                for (int i = 0; i < csFiles.Length; i++)
                 {
-                    var provOpts = new Dictionary<string, string>();
-                    provOpts.Add("CompilerDirectoryPath", Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5"));
-                    using (var provider = new Microsoft.CSharp.CSharpCodeProvider(provOpts))
+                    string file = (string)csFiles.GetValue(i);
+                    try
                     {
-                        var cp = new System.CodeDom.Compiler.CompilerParameters
-                        {
-                            GenerateInMemory = true,
-                            GenerateExecutable = false,
-                            CompilerOptions = "/unsafe /nostdlib"
-                        };
+                        var sw = new StringWriter();
+                        object settings = Activator.CreateInstance(settingsType);
+                        object printer = Activator.CreateInstance(printerType, sw);
+                        object ctx = Activator.CreateInstance(ctxType, settings, printer);
+                        object eval = Activator.CreateInstance(evalType, ctx);
 
-                        string mono45 = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
-                        cp.ReferencedAssemblies.Add(Path.Combine(mono45, "mscorlib.dll"));
-                        cp.ReferencedAssemblies.Add(Path.Combine(mono45, "System.dll"));
-                        cp.ReferencedAssemblies.Add(Path.Combine(mono45, "System.Core.dll"));
-                        cp.ReferencedAssemblies.Add(Assembly.GetExecutingAssembly().Location);
+                        var p1 = (object[])Array.CreateInstance(typeof(object), 1);
+                        p1.SetValue(Assembly.GetExecutingAssembly(), 0);
+                        refAsm.Invoke(eval, p1);
 
-                        var res = provider.CompileAssemblyFromSource(cp, File.ReadAllText(file));
-                        if (res.Errors.HasErrors)
+                        string code = File.ReadAllText(file);
+                        var codeArr = (object[])Array.CreateInstance(typeof(object), 1);
+                        codeArr.SetValue(code, 0);
+                        runMethod.Invoke(eval, codeArr);
+
+                        string errors = sw.ToString();
+                        if (!string.IsNullOrEmpty(errors)) Log($"[CS Compile Log] {Path.GetFileName(file)}: {errors}");
+
+                        foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
                         {
-                            foreach (System.CodeDom.Compiler.CompilerError err in res.Errors)
-                                Log($"[CS Error] {Path.GetFileName(file)} ({err.Line}): {err.ErrorText}");
-                        }
-                        else if (res.CompiledAssembly != null)
-                        {
-                            RegisterScriptsFromAssembly(res.CompiledAssembly, file);
+                            if (!loadedAsms.Contains(a.FullName))
+                            {
+                                loadedAsms.Add(a.FullName);
+                                RegisterScriptsFromAssembly(a, file);
+                            }
                         }
                     }
+                    catch (Exception exFile) { Log($"[CS File Error] {Path.GetFileName(file)}: {exFile.InnerException ?? exFile}"); }
                 }
-                catch (Exception ex) { Log($"[CS Host Error] {Path.GetFileName(file)}: {ex.InnerException ?? ex}"); }
             }
+            catch (Exception ex) { Log($"[CS Host Error] {ex.InnerException ?? ex}"); }
         }
 
         private static void RegisterScriptsFromAssembly(Assembly asm, string sourcePath)

@@ -1,87 +1,155 @@
-name: Build GTAV MiniDotNet Full Bridge
+name: Build GTAV MiniDotNet Full Official Bridge
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
-    steps:
-    - uses: actions/checkout@v4
 
-    - uses: actions/setup-dotnet@v4
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup .NET 8 SDK
+      uses: actions/setup-dotnet@v4
       with:
         dotnet-version: '8.0.x'
 
-    - uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: x64
+    - name: Setup MSVC Compiler
+      uses: ilammy/msvc-dev-cmd@v1
 
-    - name: Setup Mono Runtime
-      shell: pwsh
-      run: |
-        winget install -e --id Mono.Mono --accept-source-agreements --accept-package-agreements --silent
-        if (-not (Test-Path "C:\Program Files\Mono\bin\mono-2.0-sgen.dll")) {
-          choco install mono -y --no-progress
-        }
-        $monoRoot = "C:\Program Files\Mono"
-        $dst = "output/scripts/mono"
-        New-Item -ItemType Directory -Force -Path "$dst/lib/mono/4.5/Facades", "$dst/etc/mono/4.5", "$dst/mini", "$dst/bin" | Out-Null
-        Copy-Item "$monoRoot\bin\mono-2.0-sgen.dll" "$dst/mono-2.0-sgen.dll"
-        Copy-Item "$monoRoot\bin\mono.exe" "$dst/mini/mono.exe"
-        Copy-Item "$monoRoot\etc\mono\4.5\machine.config" "$dst/etc/mono/4.5/machine.config"
-        Copy-Item "$monoRoot\lib\mono\4.5\*.dll" "$dst/lib/mono/4.5/"
-        Copy-Item "$monoRoot\lib\mono\4.5\mcs.exe" "$dst/lib/mono/4.5/mcs.exe"
-        Copy-Item "$monoRoot\lib\mono\4.5\Facades\*.dll" "$dst/lib/mono/4.5/Facades/"
-
-    - name: Build CoreBridge
+    - name: Build MiniDotNet Core Engine (Native AOT)
       shell: pwsh
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
-        Remove-Item "output/scripts/*.pdb" -ErrorAction SilentlyContinue
 
-    - name: Build ScriptHookVDotNet 1, 2 & 3 Shims
-      shell: pwsh
-      run: |
-        New-Item -ItemType Directory -Force -Path "ShimProj" | Out-Null
-        Copy-Item "MonoShim/ScriptHookVDotNet3.cs" "ShimProj/"
-        foreach ($asmName in @("ScriptHookVDotNet", "ScriptHookVDotNet2", "ScriptHookVDotNet3")) {
-          Set-Content -Path "ShimProj/Shim.csproj" -Value "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net48</TargetFramework><AssemblyName>$asmName</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks><LangVersion>latest</LangVersion></PropertyGroup><ItemGroup><Reference Include=`"System.Windows.Forms`"/><Reference Include=`"System.Drawing`"/></ItemGroup></Project>"
-          dotnet build ShimProj/Shim.csproj -c Release -o output/scripts
-        }
-        Remove-Item "output/scripts/*.pdb" -ErrorAction SilentlyContinue
-
-    - name: Bundle LemonUI & NativeUI Libraries
-      shell: pwsh
-      run: |
-        try {
-          $lemonRel = Invoke-RestMethod -Uri "https://github.com" -Headers @{ "User-Agent" = "GTAV-MiniDotNet" }
-          $lemonAsset = $lemonRel.assets | Where-Object { $_.name -like "*.zip" } | Select-Object -First 1
-          if ($lemonAsset) {
-            Invoke-WebRequest -Uri $lemonAsset.browser_download_url -OutFile "LemonUI.zip"
-            Expand-Archive -Path "LemonUI.zip" -DestinationPath "LemonUI_Temp" -Force
-            Get-ChildItem -Path "LemonUI_Temp" -Recurse -Filter "LemonUI.SHVDN*.dll" | Copy-Item -Destination "output/scripts/" -Force
-          }
-        } catch { Write-Warning "LemonUI fetch skipped: $_" }
-
-        try {
-          $nuiRel = Invoke-RestMethod -Uri "https://github.com" -Headers @{ "User-Agent" = "GTAV-MiniDotNet" }
-          $nuiAsset = $nuiRel.assets | Where-Object { $_.name -eq "NativeUI.dll" } | Select-Object -First 1
-          if ($nuiAsset) {
-            Invoke-WebRequest -Uri $nuiAsset.browser_download_url -OutFile "output/scripts/NativeUI.dll"
-          }
-        } catch { Write-Warning "NativeUI fetch skipped: $_" }
-
-    - name: Compile ASI
+    - name: Compile C++ ASI Loader (MiniDotNet.asi)
       shell: cmd
       run: |
         if not exist output mkdir output
-        cl /LD /EHsc /O2 /MT /std:c++17 Loader\dllmain.cpp /Fe:output\MiniDotNet.asi user32.lib
-        del output\*.lib output\*.exp 2>nul
+        cl /LD /EHsc /O2 /MT /std:c++17 Loader/dllmain.cpp /Fe:output/MiniDotNet.asi
 
-    - uses: actions/upload-artifact@v4
+    - name: Download Official ScriptHookVDotNet v3.6.0 Source
+      shell: pwsh
+      run: |
+        Invoke-WebRequest -Uri "https://github.com" -OutFile "shvdn.zip"
+        Expand-Archive -Path "shvdn.zip" -DestinationPath "shvdn_src" -Force
+
+    - name: Inject MonoBridgeHost into Official Source
+      shell: pwsh
+      run: |
+        $coreDir = "shvdn_src/scripthookvdotnet-3.6.0/source/core"
+        
+        $bridgeCode = @'
+        using System;
+        using System.IO;
+        using System.Reflection;
+        using System.Runtime.InteropServices;
+        using System.Windows.Forms;
+
+        namespace GTA
+        {
+            public static class MonoBridgeHost
+            {
+                private static SHVDN.ScriptDomain _domain;
+                private static bool _initTried = false;
+                private static bool[] _keyStates = new bool[256];
+
+                [DllImport("user32.dll")]
+                private static extern short GetAsyncKeyState(int vKey);
+
+                public static void TickAll()
+                {
+                    if (!_initTried)
+                    {
+                        _initTried = true;
+                        try
+                        {
+                            SHVDN.Log.Clear();
+                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
+                            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                            string scriptsDir = Path.Combine(baseDir, "scripts");
+                            _domain = SHVDN.ScriptDomain.Load(scriptsDir, scriptsDir);
+                            if (_domain != null)
+                            {
+                                _domain.Start();
+                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "Official ScriptDomain started successfully!");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "MonoBridge Init Error: ", ex.ToString());
+                        }
+                    }
+
+                    if (_domain != null)
+                    {
+                        try
+                        {
+                            PollKeyboard();
+                            _domain.DoTick();
+                        }
+                        catch (Exception ex)
+                        {
+                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "MonoBridge Tick Error: ", ex.ToString());
+                        }
+                    }
+                }
+
+                private static void PollKeyboard()
+                {
+                    for (int vk = 8; vk < 255; vk++)
+                    {
+                        bool isDown = (GetAsyncKeyState(vk) & 0x8000) != 0;
+                        if (isDown != _keyStates[vk])
+                        {
+                            _keyStates[vk] = isDown;
+                            Keys key = (Keys)vk;
+                            if ((GetAsyncKeyState(0x11) & 0x8000) != 0) key |= Keys.Control;
+                            if ((GetAsyncKeyState(0x10) & 0x8000) != 0) key |= Keys.Shift;
+                            if ((GetAsyncKeyState(0x12) & 0x8000) != 0) key |= Keys.Alt;
+                            _domain.DoKeyEvent(key, isDown);
+                        }
+                    }
+                }
+            }
+        }
+        '@
+
+        Set-Content -Path "$coreDir/MonoBridgeHost.cs" -Value $bridgeCode -Encoding UTF8
+
+    - name: Compile Official ScriptHookVDotNet2.dll & ScriptHookVDotNet3.dll
+      shell: pwsh
+      run: |
+        $srcRoot = "shvdn_src/scripthookvdotnet-3.6.0/source"
+        $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+        
+        # 1. Build Core Assembly (ScriptHookVDotNet.dll)
+        $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
+        & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet.dll" `
+          /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll `
+          $coreFiles
+
+        # 2. Build Official API v2 (ScriptHookVDotNet2.dll)
+        $v2Files = Get-ChildItem -Path "$srcRoot/scripting_v2" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
+        & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet2.dll" `
+          /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+          /r:"output/scripts/ScriptHookVDotNet.dll" `
+          $v2Files
+
+        # 3. Build Official API v3 (ScriptHookVDotNet3.dll + MonoBridgeHost)
+        $v3Files = Get-ChildItem -Path "$srcRoot/scripting_v3" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
+        $bridgeFile = "$srcRoot/core/MonoBridgeHost.cs"
+        & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet3.dll" `
+          /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll `
+          /r:"output/scripts/ScriptHookVDotNet.dll" `
+          $v3Files $bridgeFile
+
+    - name: Upload Built Mod Artifacts
+      uses: actions/upload-artifact@v4
       with:
-        name: GTAV-MiniDotNet-FullBridge
+        name: GTAV-MiniDotNet-FullOfficial
         path: output/

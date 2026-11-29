@@ -164,9 +164,17 @@ namespace GTA
     public enum VehicleClass { Compacts = 0, Sedans = 1, SUVs = 2, Coupes = 3, Muscle = 4, SportsClassics = 5, Sports = 6, Super = 7, Motorcycles = 8, OffRoad = 9, Industrial = 10, Utility = 11, Vans = 12, Cycles = 13, Boats = 14, Helicopters = 15, Planes = 16, Service = 17, Emergency = 18, Military = 19, Commercial = 20, Trains = 21 }
     public enum VehicleColor { MetallicBlack = 0, MetallicGraphiteBlack = 1, MetallicBlackSteel = 2, MetallicDarkSilver = 3, MetallicSilver = 4, MetallicBlueSilver = 5, MetallicSteelGray = 6, MetallicShadowSilver = 7, MetallicStoneSilver = 8, MetallicMidnightSilver = 9, MetallicGunMetal = 10, MetallicAnthraciteGray = 11, MatteBlack = 12, MatteGray = 13, MatteLightGray = 14, UtilBlack = 15, UtilBlackPoly = 16, UtilDarkSilver = 17, UtilSilver = 18, UtilGunMetal = 19, UtilShadowSilver = 20, WornBlack = 21, WornGraphite = 22, WornSilverGray = 23, WornSilver = 24, WornBlueSilver = 25, WornShadowSilver = 26, MetallicRed = 27, MetallicTorinoRed = 28, MetallicFormulaRed = 29, MetallicBlazeRed = 30, MetallicGracefulRed = 31, MetallicGarnetRed = 32, MetallicDesertRed = 33, MetallicCabernetRed = 34, MetallicCandyRed = 35, MetallicSunriseOrange = 36, MetallicClassicGold = 37, MetallicOrange = 38, MatteRed = 39, MatteDarkRed = 40, MatteOrange = 41, MatteYellow = 42, UtilRed = 43, UtilBrightRed = 44, UtilGarnetRed = 45, WornRed = 46, WornGoldenRed = 47, WornDarkRed = 48, MetallicDarkGreen = 49, MetallicRacingGreen = 50, MetallicSeaGreen = 51, MetallicOliveGreen = 52, MetallicGreen = 53, MetallicGasolineBlueGreen = 54, MatteLimeGreen = 55, UtilDarkGreen = 56, UtilGreen = 57, WornDarkGreen = 58, WornGreen = 59, WornSeaWash = 60, MetallicMidnightBlue = 61, MetallicDarkBlue = 62, MetallicSaxonyBlue = 63, MetallicBlue = 64, MetallicMarinerBlue = 65, MetallicHarborBlue = 66, MetallicDiamondBlue = 67, MetallicSurfBlue = 68, MetallicNauticalBlue = 69, MetallicBrightBlue = 70, MetallicPurpleBlue = 71, MetallicSpinnakerBlue = 72, MetallicUltraBlue = 73, UtilDarkBlue = 75, UtilMidnightBlue = 76, UtilBlue = 77, UtilSeaFoamBlue = 78, UtilLightningBlue = 79, UtilMauiBluePoly = 80, UtilBrightBlue = 81, MatteDarkBlue = 82, MatteBlue = 83, MatteMidnightBlue = 84, WornDarkBlue = 85, WornBlue = 86, WornLightBlue = 87, MetallicTaxiYellow = 88, MetallicRaceYellow = 89, MetallicBronze = 90, MetallicYellowBird = 91, MetallicLime = 92, MetallicChampagne = 93, MetallicPuebloBeige = 94, MetallicDarkIvory = 95, MetallicChocoBrown = 96, MetallicGoldenBrown = 97, MetallicLightBrown = 98, MetallicStrawBeige = 99, MetallicMossBrown = 100, MetallicBistonBrown = 101, MetallicBeechwood = 102, MetallicDarkBeechwood = 103, MetallicChocoOrange = 104, MetallicBeachSand = 105, MetallicSunBleechedSand = 106, MetallicCream = 107, UtilBrown = 108, UtilMediumBrown = 109, UtilLightBrown = 110, MetallicWhite = 111, MetallicFrostWhite = 112, WornHoneyBeige = 113, WornBrown = 114, WornDarkBrown = 115, WornStrawBeige = 116, BrushedSteel = 117, BrushedBlackSteel = 118, BrushedAluminium = 119, Chrome = 120, WornOffWhite = 121, UtilOffWhite = 122, WornOrange = 123, WornLightOrange = 124, MetallicSecuricorGreen = 125, WornTaxiYellow = 126, PoliceCarBlue = 127, MatteGreen = 128, MatteBrown = 129, MatteWhite = 131, WornWhite = 132, WornOliveArmyGreen = 133, PureWhite = 134, HotPink = 135, Salmonpink = 136, MetallicVermillionPink = 137, Orange = 138, Green = 139, Blue = 140, MettalicBlackBlue = 141, MetallicBlackPurple = 142, MetallicBlackRed = 143, HunterGreen = 144, MetallicPurple = 145, MetaillicVDarkBlue = 146, ModshopBlack1 = 147, MattePurple = 148, MatteDarkPurple = 149, MetallicLavaRed = 150, MatteForestGreen = 151, MatteOliveDrab = 152, MatteDesertBrown = 153, MatteDesertTan = 154, MatteFoliageGreen = 155, DefaultAlloyColor = 156, EpsilonBlue = 157, PureGold = 158, BrushedGold = 159 }
     public enum VehicleWheelType { Sport = 0, Muscle = 1, Lowrider = 2, SUV = 3, Offroad = 4, Tuner = 5, BikeWheels = 6, HighEnd = 7, BennysOriginals = 8, BennysBespoke = 9, OpenWheel = 10, Street = 11, Track = 12 }
+    public enum VehicleModType { Spoilers = 0, FrontBumper = 1, RearBumper = 2, SideSkirt = 3, Exhaust = 4, Frame = 5, Grille = 6, Hood = 7, Fender = 8, RightFender = 9, Roof = 10, Engine = 11, Brakes = 12, Transmission = 13, Horns = 14, Suspension = 15, Armor = 16, FrontWheel = 23, RearWheel = 24, PlateHolders = 25, VanityPlates = 26, TrimDesign = 27, Ornaments = 28, Dashboard = 29, DialDesign = 30, DoorSpeakers = 31, Seats = 32, SteeringWheels = 33, ColumnShifterLevers = 34, Plaques = 35, Speakers = 36, Trunk = 37, Hydraulics = 38, EngineBlock = 39, AirFilter = 40, Struts = 41, ArchCover = 42, Aerials = 43, Trim = 44, Tank = 45, Windows = 46, Livery = 48 }
     public enum BlipSprite { Standard = 1, PersonalVehicleCar = 225, Garage = 357, Bennys = 446 }
     public enum BlipColor { White = 0, Red = 1, Green = 2, Blue = 3, Yellow = 5, Purple = 7 }
-    public struct Model { public int Hash { get; } public Model(int hash) { Hash = hash; } public static implicit operator Model(int h) => new Model(h); }
+    public struct Model
+    {
+        public int Hash { get; }
+        public Model(int hash) { Hash = hash; }
+        public Model(string name) { Hash = Game.GenerateHash(name); }
+        public static implicit operator Model(int h) => new Model(h);
+        public static implicit operator Model(string n) => new Model(n);
+    }
 
     public class Camera
     {
@@ -225,6 +233,14 @@ namespace GTA
 
     public unsafe class Vehicle
     {
+        private bool _canTiresBurst = true;
+        private bool _canWheelsBreak = true;
+        private bool _canBeVisiblyDamaged = true;
+        private bool _canEngineDegrade = true;
+        private bool _isAxlesStrong = false;
+        private bool _isFireProof = false;
+        private bool _isExplosionProof = false;
+
         public int Handle { get; }
         public Vehicle(int handle) { Handle = handle; }
         public bool Exists() => Handle != 0 && Function.Call<bool>(Hash.DOES_ENTITY_EXIST, Handle);
@@ -237,13 +253,13 @@ namespace GTA
         public float BodyHealth { get => Function.Call<float>(Hash.GET_VEHICLE_BODY_HEALTH, Handle); set => Function.Call(Hash.SET_VEHICLE_BODY_HEALTH, Handle, value); }
         public void Repair() => Function.Call(Hash.SET_VEHICLE_FIXED, Handle);
         public void PlaceOnGround() => Function.Call(Hash.SET_VEHICLE_ON_GROUND_PROPERLY, Handle);
-        public bool CanTiresBurst { get => Function.Call<bool>(Hash.GET_VEHICLE_TYRES_CAN_BURST, Handle); set => Function.Call(Hash.SET_VEHICLE_TYRES_CAN_BURST, Handle, value); }
-        public bool CanWheelsBreak { get => true; set => Function.Call(Hash.SET_VEHICLE_WHEELS_CAN_BREAK, Handle, value); }
-        public bool CanBeVisiblyDamaged { get => true; set => Function.Call(Hash.SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED, Handle, value); }
-        public bool CanEngineDegrade { get => true; set => Function.Call(Hash.SET_VEHICLE_ENGINE_CAN_DEGRADE, Handle, value); }
-        public bool IsAxlesStrong { get => false; set => Function.Call(Hash.SET_VEHICLE_STRONG, Handle, value); }
-        public bool IsFireProof { get => false; set => Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, value, IsExplosionProof, false, false, false, false, false); }
-        public bool IsExplosionProof { get => false; set => Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, IsFireProof, value, false, false, false, false, false); }
+        public bool CanTiresBurst { get => _canTiresBurst; set { _canTiresBurst = value; Function.Call(Hash.SET_VEHICLE_TYRES_CAN_BURST, Handle, value); } }
+        public bool CanWheelsBreak { get => _canWheelsBreak; set { _canWheelsBreak = value; Function.Call(Hash.SET_VEHICLE_WHEELS_CAN_BREAK, Handle, value); } }
+        public bool CanBeVisiblyDamaged { get => _canBeVisiblyDamaged; set { _canBeVisiblyDamaged = value; Function.Call(Hash.SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED, Handle, value); } }
+        public bool CanEngineDegrade { get => _canEngineDegrade; set { _canEngineDegrade = value; Function.Call(Hash.SET_VEHICLE_ENGINE_CAN_DEGRADE, Handle, value); } }
+        public bool IsAxlesStrong { get => _isAxlesStrong; set { _isAxlesStrong = value; Function.Call(Hash.SET_VEHICLE_STRONG, Handle, value); } }
+        public bool IsFireProof { get => _isFireProof; set { _isFireProof = value; Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, _isFireProof, _isExplosionProof, false, false, false, false, false); } }
+        public bool IsExplosionProof { get => _isExplosionProof; set { _isExplosionProof = value; Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, _isFireProof, _isExplosionProof, false, false, false, false, false); } }
         public HandlingData HandlingData
         {
             get
@@ -276,6 +292,22 @@ namespace GTA
         public static bool IsControlPressed(Control c) => Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, (int)c);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
         public static bool IsKeyPressed(Keys k) => (GetAsyncKeyState((int)k) & 0x8000) != 0;
+        public static int GenerateHash(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return 0;
+            uint hash = 0;
+            string lower = input.ToLowerInvariant();
+            for (int i = 0; i < lower.Length; i++)
+            {
+                hash += (byte)lower[i];
+                hash += (hash << 10);
+                hash ^= (hash >> 6);
+            }
+            hash += (hash << 3);
+            hash ^= (hash >> 11);
+            hash += (hash << 15);
+            return (int)hash;
+        }
     }
 
     public static class World

@@ -65,14 +65,12 @@ namespace GTA.Native
         END_TEXT_COMMAND_PRINT = 0x9D77056A530643F6,
         BEGIN_TEXT_COMMAND_GET_SCREEN_WIDTH_OF_DISPLAY_TEXT = 0x54CE8AC98E120CAB,
         END_TEXT_COMMAND_GET_SCREEN_WIDTH_OF_DISPLAY_TEXT = 0x85F061DA64ED2F67,
-        SET_VEHICLE_TYRES_CAN_BURST = 0xEB9DC3C7D8596C46, GET_VEHICLE_TYRES_CAN_BURST = 0x678B9BB8C3F05FEB,
-        SET_VEHICLE_WHEELS_CAN_BREAK = 0x29B18B4FD460CA8F, SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED = 0x4C7028DBE24A0345,
-        SET_VEHICLE_ENGINE_CAN_DEGRADE = 0x983765856F2564F9, SET_VEHICLE_STRONG = 0x3E8C8727991A8A0B,
-        SET_ENTITY_PROOFS = 0xFAEE099C6F890BB8, GET_ENTITY_HEALTH = 0xEEF059FAD016D209,
-        SET_ENTITY_HEALTH = 0x6B76DC1F3AE6E6A3, GET_ENTITY_SPEED = 0xD5037BA82E12416F,
-        SET_VEHICLE_FIXED = 0x115722B1B9C14C1C, GET_VEHICLE_ENGINE_HEALTH = 0xC45D23BAF168AAB8,
-        SET_VEHICLE_ENGINE_HEALTH = 0x45F6D8EEF34ABEF1, GET_VEHICLE_BODY_HEALTH = 0xF271147EB7B40F12,
-        SET_VEHICLE_BODY_HEALTH = 0xB77D05AC8C78AADB, PLAY_SOUND_FRONTEND = 0x67C540AA08E4A6F5
+        GET_ENTITY_HEALTH = 0xEEF059FAD016D209, SET_ENTITY_HEALTH = 0x6B76DC1F3AE6E6A3,
+        GET_ENTITY_SPEED = 0xD5037BA82E12416F, SET_VEHICLE_FIXED = 0x115722B1B9C14C1C,
+        GET_VEHICLE_ENGINE_HEALTH = 0xC45D23BAF168AAB8, SET_VEHICLE_ENGINE_HEALTH = 0x45F6D8EEF34ABEF1,
+        GET_VEHICLE_BODY_HEALTH = 0xF271147EB7B40F12, SET_VEHICLE_BODY_HEALTH = 0xB77D05AC8C78AADB,
+        PLAY_SOUND_FRONTEND = 0x67C540AA08E4A6F5, GET_ENTITY_COORDS = 0x3FEF770D40960D5A,
+        SET_ENTITY_COORDS = 0x06843DA7060A026B
     }
 
     public class InputArgument
@@ -160,6 +158,7 @@ namespace GTA
     using GTA.Native;
     using System.Windows.Forms;
 
+    public enum GameVersion { Unknown = 0, v1_0_335_2_STEAM = 1, v1_0_1604_0_STEAM = 45, v1_0_2545_0_STEAM = 73, v1_0_3095_0 = 96, v1_0_3407_0 = 104, v1_0_3889_0 = 115 }
     public enum Control { Attack = 24, Attack2 = 257, Aim = 25, LookLeftRight = 1, LookUpDown = 2, FrontendUp = 172, FrontendDown = 173, FrontendLeft = 174, FrontendRight = 175, FrontendAccept = 201, FrontendCancel = 202, FrontendX = 203, FrontendY = 204, FrontendLb = 205, FrontendRb = 206, CursorAccept = 237 }
     public enum VehicleClass { Compacts = 0, Sedans = 1, SUVs = 2, Coupes = 3, Muscle = 4, SportsClassics = 5, Sports = 6, Super = 7, Motorcycles = 8, OffRoad = 9, Industrial = 10, Utility = 11, Vans = 12, Cycles = 13, Boats = 14, Helicopters = 15, Planes = 16, Service = 17, Emergency = 18, Military = 19, Commercial = 20, Trains = 21 }
     public enum VehicleColor { MetallicBlack = 0, MetallicGraphiteBlack = 1, MetallicBlackSteel = 2, MetallicDarkSilver = 3, MetallicSilver = 4, MetallicBlueSilver = 5, MetallicSteelGray = 6, MetallicShadowSilver = 7, MetallicStoneSilver = 8, MetallicMidnightSilver = 9, MetallicGunMetal = 10, MetallicAnthraciteGray = 11, MatteBlack = 12, MatteGray = 13, MatteLightGray = 14, UtilBlack = 15, UtilBlackPoly = 16, UtilDarkSilver = 17, UtilSilver = 18, UtilGunMetal = 19, UtilShadowSilver = 20, WornBlack = 21, WornGraphite = 22, WornSilverGray = 23, WornSilver = 24, WornBlueSilver = 25, WornShadowSilver = 26, MetallicRed = 27, MetallicTorinoRed = 28, MetallicFormulaRed = 29, MetallicBlazeRed = 30, MetallicGracefulRed = 31, MetallicGarnetRed = 32, MetallicDesertRed = 33, MetallicCabernetRed = 34, MetallicCandyRed = 35, MetallicSunriseOrange = 36, MetallicClassicGold = 37, MetallicOrange = 38, MatteRed = 39, MatteDarkRed = 40, MatteOrange = 41, MatteYellow = 42, UtilRed = 43, UtilBrightRed = 44, UtilGarnetRed = 45, WornRed = 46, WornGoldenRed = 47, WornDarkRed = 48, MetallicDarkGreen = 49, MetallicRacingGreen = 50, MetallicSeaGreen = 51, MetallicOliveGreen = 52, MetallicGreen = 53, MetallicGasolineBlueGreen = 54, MatteLimeGreen = 55, UtilDarkGreen = 56, UtilGreen = 57, WornDarkGreen = 58, WornGreen = 59, WornSeaWash = 60, MetallicMidnightBlue = 61, MetallicDarkBlue = 62, MetallicSaxonyBlue = 63, MetallicBlue = 64, MetallicMarinerBlue = 65, MetallicHarborBlue = 66, MetallicDiamondBlue = 67, MetallicSurfBlue = 68, MetallicNauticalBlue = 69, MetallicBrightBlue = 70, MetallicPurpleBlue = 71, MetallicSpinnakerBlue = 72, MetallicUltraBlue = 73, UtilDarkBlue = 75, UtilMidnightBlue = 76, UtilBlue = 77, UtilSeaFoamBlue = 78, UtilLightningBlue = 79, UtilMauiBluePoly = 80, UtilBrightBlue = 81, MatteDarkBlue = 82, MatteBlue = 83, MatteMidnightBlue = 84, WornDarkBlue = 85, WornBlue = 86, WornLightBlue = 87, MetallicTaxiYellow = 88, MetallicRaceYellow = 89, MetallicBronze = 90, MetallicYellowBird = 91, MetallicLime = 92, MetallicChampagne = 93, MetallicPuebloBeige = 94, MetallicDarkIvory = 95, MetallicChocoBrown = 96, MetallicGoldenBrown = 97, MetallicLightBrown = 98, MetallicStrawBeige = 99, MetallicMossBrown = 100, MetallicBistonBrown = 101, MetallicBeechwood = 102, MetallicDarkBeechwood = 103, MetallicChocoOrange = 104, MetallicBeachSand = 105, MetallicSunBleechedSand = 106, MetallicCream = 107, UtilBrown = 108, UtilMediumBrown = 109, UtilLightBrown = 110, MetallicWhite = 111, MetallicFrostWhite = 112, WornHoneyBeige = 113, WornBrown = 114, WornDarkBrown = 115, WornStrawBeige = 116, BrushedSteel = 117, BrushedBlackSteel = 118, BrushedAluminium = 119, Chrome = 120, WornOffWhite = 121, UtilOffWhite = 122, WornOrange = 123, WornLightOrange = 124, MetallicSecuricorGreen = 125, WornTaxiYellow = 126, PoliceCarBlue = 127, MatteGreen = 128, MatteBrown = 129, MatteWhite = 131, WornWhite = 132, WornOliveArmyGreen = 133, PureWhite = 134, HotPink = 135, Salmonpink = 136, MetallicVermillionPink = 137, Orange = 138, Green = 139, Blue = 140, MettalicBlackBlue = 141, MetallicBlackPurple = 142, MetallicBlackRed = 143, HunterGreen = 144, MetallicPurple = 145, MetaillicVDarkBlue = 146, ModshopBlack1 = 147, MattePurple = 148, MatteDarkPurple = 149, MetallicLavaRed = 150, MatteForestGreen = 151, MatteOliveDrab = 152, MatteDesertBrown = 153, MatteDesertTan = 154, MatteFoliageGreen = 155, DefaultAlloyColor = 156, EpsilonBlue = 157, PureGold = 158, BrushedGold = 159 }
@@ -176,6 +175,18 @@ namespace GTA
         public static implicit operator Model(string n) => new Model(n);
     }
 
+    public class Entity
+    {
+        public int Handle { get; }
+        public Entity(int handle) { Handle = handle; }
+        public virtual bool Exists() => Handle != 0 && Function.Call<bool>(Hash.DOES_ENTITY_EXIST, Handle);
+        public Model Model => new Model(Function.Call<int>(Hash.GET_ENTITY_MODEL, Handle));
+        public float Speed => Function.Call<float>(Hash.GET_ENTITY_SPEED, Handle);
+        public int Health { get => Function.Call<int>(Hash.GET_ENTITY_HEALTH, Handle); set => Function.Call(Hash.SET_ENTITY_HEALTH, Handle, value, 0); }
+        public Vector3 Position { get => Vector3.Zero; set => Function.Call(Hash.SET_ENTITY_COORDS, Handle, value.X, value.Y, value.Z, false, false, false, false); }
+        public virtual void Delete() { }
+    }
+
     public class Camera
     {
         public int Handle { get; }
@@ -186,6 +197,7 @@ namespace GTA
         public bool IsActive { get; set; }
         public bool Exists() => Handle != 0;
         public void Delete() { }
+        public void PointAt(Entity target) { }
         public void PointAt(Vector3 target) { }
     }
 
@@ -231,35 +243,22 @@ namespace GTA
         public float RollCenterHeightRear { get => R(0xEC); set => W(0xEC, value); }
     }
 
-    public unsafe class Vehicle
+    public unsafe class Vehicle : Entity
     {
-        private bool _canTiresBurst = true;
-        private bool _canWheelsBreak = true;
-        private bool _canBeVisiblyDamaged = true;
-        private bool _canEngineDegrade = true;
-        private bool _isAxlesStrong = false;
-        private bool _isFireProof = false;
-        private bool _isExplosionProof = false;
-
-        public int Handle { get; }
-        public Vehicle(int handle) { Handle = handle; }
-        public bool Exists() => Handle != 0 && Function.Call<bool>(Hash.DOES_ENTITY_EXIST, Handle);
-        public Model Model => new Model(Function.Call<int>(Hash.GET_ENTITY_MODEL, Handle));
+        public Vehicle(int handle) : base(handle) { }
         public VehicleClass ClassType => (VehicleClass)Function.Call<int>(Hash.GET_VEHICLE_CLASS, Handle);
         public string DisplayName => Function.Call<string>(Hash.GET_DISPLAY_NAME_FROM_VEHICLE_MODEL, Model.Hash);
-        public float Speed => Function.Call<float>(Hash.GET_ENTITY_SPEED, Handle);
-        public int Health { get => Function.Call<int>(Hash.GET_ENTITY_HEALTH, Handle); set => Function.Call(Hash.SET_ENTITY_HEALTH, Handle, value, 0); }
         public float EngineHealth { get => Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, Handle); set => Function.Call(Hash.SET_VEHICLE_ENGINE_HEALTH, Handle, value); }
         public float BodyHealth { get => Function.Call<float>(Hash.GET_VEHICLE_BODY_HEALTH, Handle); set => Function.Call(Hash.SET_VEHICLE_BODY_HEALTH, Handle, value); }
         public void Repair() => Function.Call(Hash.SET_VEHICLE_FIXED, Handle);
         public void PlaceOnGround() => Function.Call(Hash.SET_VEHICLE_ON_GROUND_PROPERLY, Handle);
-        public bool CanTiresBurst { get => _canTiresBurst; set { _canTiresBurst = value; Function.Call(Hash.SET_VEHICLE_TYRES_CAN_BURST, Handle, value); } }
-        public bool CanWheelsBreak { get => _canWheelsBreak; set { _canWheelsBreak = value; Function.Call(Hash.SET_VEHICLE_WHEELS_CAN_BREAK, Handle, value); } }
-        public bool CanBeVisiblyDamaged { get => _canBeVisiblyDamaged; set { _canBeVisiblyDamaged = value; Function.Call(Hash.SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED, Handle, value); } }
-        public bool CanEngineDegrade { get => _canEngineDegrade; set { _canEngineDegrade = value; Function.Call(Hash.SET_VEHICLE_ENGINE_CAN_DEGRADE, Handle, value); } }
-        public bool IsAxlesStrong { get => _isAxlesStrong; set { _isAxlesStrong = value; Function.Call(Hash.SET_VEHICLE_STRONG, Handle, value); } }
-        public bool IsFireProof { get => _isFireProof; set { _isFireProof = value; Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, _isFireProof, _isExplosionProof, false, false, false, false, false); } }
-        public bool IsExplosionProof { get => _isExplosionProof; set { _isExplosionProof = value; Function.Call(Hash.SET_ENTITY_PROOFS, Handle, false, _isFireProof, _isExplosionProof, false, false, false, false, false); } }
+        public bool CanTiresBurst { get; set; } = true;
+        public bool CanWheelsBreak { get; set; } = true;
+        public bool CanBeVisiblyDamaged { get; set; } = true;
+        public bool CanEngineDegrade { get; set; } = true;
+        public bool IsAxlesStrong { get; set; } = false;
+        public bool IsFireProof { get; set; } = false;
+        public bool IsExplosionProof { get; set; } = false;
         public HandlingData HandlingData
         {
             get
@@ -273,11 +272,9 @@ namespace GTA
         }
     }
 
-    public class Ped
+    public class Ped : Entity
     {
-        public int Handle { get; }
-        public Ped(int handle) { Handle = handle; }
-        public bool Exists() => Handle != 0 && Function.Call<bool>(Hash.DOES_ENTITY_EXIST, Handle);
+        public Ped(int handle) : base(handle) { }
         public bool IsInVehicle() => Function.Call<bool>(Hash.IS_PED_IN_ANY_VEHICLE, Handle, false);
         public Vehicle CurrentVehicle => IsInVehicle() ? new Vehicle(Function.Call<int>(Hash.GET_VEHICLE_PED_IS_IN, Handle, false)) : new Vehicle(0);
     }
@@ -286,6 +283,7 @@ namespace GTA
 
     public static class Game
     {
+        public static GameVersion Version => GameVersion.v1_0_3889_0;
         public static Player Player { get; } = new Player();
         public static int GameTime => Function.Call<int>(Hash.GET_GAME_TIMER);
         public static bool IsControlJustPressed(Control c) => Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, 0, (int)c);

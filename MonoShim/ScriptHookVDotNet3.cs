@@ -109,6 +109,21 @@ namespace GTA.Native
         public static void Call(Hash hash, params InputArgument[] args) => Call((ulong)hash, args);
         public static void Call(ulong hash, params InputArgument[] args)
         {
+            if (hash == (ulong)Hash.SET_TEXT_FONT && args.Length >= 1 && args[0].Value == 4)
+            {
+                args[0] = new InputArgument(0);
+            }
+            else if (hash == (ulong)Hash.SET_TEXT_SCALE && args.Length >= 2)
+            {
+                uint rawY = (uint)args[1].Value;
+                float scaleY = *(float*)&rawY;
+                if (scaleY > 0.05f && scaleY < 0.35f)
+                {
+                    float boosted = scaleY * 1.45f;
+                    args[1] = new InputArgument(boosted);
+                }
+            }
+
             GTA.MonoBridgeHost.BridgeNativeInit(hash);
             for (int i = 0; i < args.Length; i++) GTA.MonoBridgeHost.BridgeNativePush64(args[i].Value);
             GTA.MonoBridgeHost.BridgeNativeCall();
@@ -206,20 +221,7 @@ namespace GTA
         public int Handle { get; }
         public Blip(int handle) { Handle = handle; }
         public Vector3 Position { get; set; }
-        public BlipSprite Sprite { get; set; }
-        public BlipColor Color { get; set; }
-        public string Name { get; set; } = "";
-        public bool IsShortRange { get; set; }
-        public float Scale { get; set; } = 1f;
-        public bool Exists() => Handle != 0;
-        public void Delete() { }
-    }
-
-    public static class Audio
-    {
-        public static void PlaySoundFrontend(string soundName, string setName) => Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, soundName, setName, true);
-    }
-        public unsafe class HandlingData
+            public unsafe class HandlingData
     {
         private readonly IntPtr _ptr;
         public HandlingData(IntPtr ptr) { _ptr = ptr; }
@@ -228,10 +230,6 @@ namespace GTA
         private void W(int o, float v) { if (IsValid && !float.IsNaN(v) && !float.IsInfinity(v)) *(float*)(_ptr + o) = v; }
         public float Mass { get => R(0x0C); set => W(0x0C, value); }
         public Vector3 InertiaMultiplier { get => new Vector3(R(0x30), R(0x34), R(0x38)); set { W(0x30, value.X); W(0x34, value.Y); W(0x38, value.Z); } }
-        public float CollisionDamageMultiplier { get => R(0xF0); set => W(0xF0, value); }
-        public float WeaponDamageMultiplier { get => R(0xF4); set => W(0xF4, value); }
-        public float DeformationDamageMultiplier { get => R(0xF8); set => W(0xF8, value); }
-        public float EngineDamageMultiplier { get => R(0xFC); set => W(0xFC, value); }
         public float SuspensionForce { get => R(0xBC); set => W(0xBC, value); }
         public float SuspensionCompressionDamping { get => R(0xC0); set => W(0xC0, value); }
         public float SuspensionReboundDamping { get => R(0xC4); set => W(0xC4, value); }
@@ -239,8 +237,12 @@ namespace GTA
         public float SuspensionLowerLimit { get => R(0xCC); set => W(0xCC, value); }
         public float SuspensionRaise { get => R(0xD0); set => W(0xD0, value); }
         public float AntiRollBarForce { get => R(0xDC); set => W(0xDC, value); }
-        public float RollCenterHeightFront { get => R(0xE8); set => W(0xE8, value); }
-        public float RollCenterHeightRear { get => R(0xEC); set => W(0xEC, value); }
+        public float RollCenterHeightFront { get => R(0xE0); set => W(0xE0, value); }
+        public float RollCenterHeightRear { get => R(0xE4); set => W(0xE4, value); }
+        public float CollisionDamageMultiplier { get => R(0xE8); set => W(0xE8, value); }
+        public float WeaponDamageMultiplier { get => R(0xEC); set => W(0xEC, value); }
+        public float DeformationDamageMultiplier { get => R(0xF0); set => W(0xF0, value); }
+        public float EngineDamageMultiplier { get => R(0xF4); set => W(0xF4, value); }
     }
 
     public unsafe class Vehicle : Entity
@@ -284,6 +286,8 @@ namespace GTA
     public static class Game
     {
         public static GameVersion Version => GameVersion.v1_0_3889_0;
+        public static System.Version FileVersion => new System.Version(1, 0, 3889, 0);
+        public static string GetLocalizedString(string label) => label ?? "";
         public static Player Player { get; } = new Player();
         public static int GameTime => Function.Call<int>(Hash.GET_GAME_TIMER);
         public static bool IsControlJustPressed(Control c) => Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, 0, (int)c);
@@ -321,7 +325,7 @@ namespace GTA
             return l;
         }
     }
-        public class ScriptSettings
+            public class ScriptSettings
     {
         private readonly string _path;
         public ScriptSettings(string path) { _path = path; }
@@ -522,4 +526,5 @@ namespace GTA
             catch { }
         }
     }
-}
+    }
+    

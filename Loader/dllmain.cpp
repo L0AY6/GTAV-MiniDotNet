@@ -103,6 +103,22 @@ extern "C" __declspec(dllexport) int __cdecl BridgeGetAllVeh(int* arr, int arrSi
     return pWorldGetAllVeh ? pWorldGetAllVeh(arr, arrSize) : 0;
 }
 
+extern "C" __declspec(dllexport) void __cdecl NativeInit(uint64_t hash) {
+    if (pNativeInit) pNativeInit(hash);
+}
+extern "C" __declspec(dllexport) void __cdecl NativePush64(uint64_t val) {
+    if (pNativePush64) pNativePush64(val);
+}
+extern "C" __declspec(dllexport) uint64_t* __cdecl NativeCall() {
+    return pNativeCall ? pNativeCall() : nullptr;
+}
+extern "C" __declspec(dllexport) BYTE* __cdecl GetEntityAddress(int handle) {
+    return pGetEntityAddr ? pGetEntityAddr(handle) : nullptr;
+}
+extern "C" __declspec(dllexport) int __cdecl WorldGetAllVehicles(int* arr, int arrSize) {
+    return pWorldGetAllVeh ? pWorldGetAllVeh(arr, arrSize) : 0;
+}
+
 void LogMonoException(void* exc) {
     if (!exc || !pMonoObjToStr || !pMonoStrToUtf8) return;
     void* strExc = nullptr;

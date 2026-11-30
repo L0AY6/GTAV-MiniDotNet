@@ -33,14 +33,14 @@ jobs:
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
 
-    - name: Bundle Lightweight Roslyn C# Compiler for .cs Mods
+    - name: Download Mono C# Compiler (mcs) for .cs Mods
       shell: pwsh
       run: |
-        $sdkDir = (Get-ChildItem "C:\Program Files\dotnet\sdk" -Filter "Microsoft.CodeAnalysis.CSharp.dll" -Recurse | Select-Object -First 1).DirectoryName
-        Copy-Item "$sdkDir\Microsoft.CodeAnalysis.dll" "output/scripts/" -Force
-        Copy-Item "$sdkDir\Microsoft.CodeAnalysis.CSharp.dll" "output/scripts/" -Force
-        Copy-Item "$sdkDir\System.Collections.Immutable.dll" "output/scripts/" -Force -ErrorAction SilentlyContinue
-        Copy-Item "$sdkDir\System.Reflection.Metadata.dll" "output/scripts/" -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path "output/scripts/mono/lib/mono/4.5" | Out-Null
+        Invoke-WebRequest -Uri "https://nuget.org" -OutFile "monocsharp.zip"
+        Expand-Archive -Path "monocsharp.zip" -DestinationPath "monocsharp_pkg" -Force
+        $dll = Get-ChildItem -Path "monocsharp_pkg" -Filter "Mono.CSharp.dll" -Recurse | Select-Object -First 1
+        Copy-Item $dll.FullName "output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll" -Force
     - name: Patch & Inject MonoBridgeHost into Official Source
       shell: pwsh
       run: |
@@ -66,12 +66,10 @@ jobs:
         using System;
         using System.Collections.Generic;
         using System.IO;
-        using System.Linq;
         using System.Reflection;
         using System.Runtime.InteropServices;
         using System.Windows.Forms;
-        using Microsoft.CodeAnalysis;
-        using Microsoft.CodeAnalysis.CSharp;
+        using Mono.CSharp;
 
         namespace GTA
         {
@@ -99,36 +97,37 @@ jobs:
                         if (File.Exists(outDll) && File.GetLastWriteTimeUtc(outDll) >= File.GetLastWriteTimeUtc(csPath))
                             return outDll;
 
-                        string sourceText = File.ReadAllText(csPath);
-                        var syntaxTree = CSharpSyntaxTree.ParseText(sourceText);
+                        var sw = new StringWriter();
+                        var settings = new CompilerSettings
+                        {
+                            Target = Target.Library,
+                            OutputFile = outDll,
+                            Unsafe = true,
+                            Optimize = true,
+                            StdLib = false
+                        };
 
-                        var refs = new List<MetadataReference>();
                         string[] coreDlls = { "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
                         foreach (var dll in coreDlls)
                         {
                             string p = Path.Combine(monoLibDir, dll);
-                            if (File.Exists(p)) refs.Add(MetadataReference.CreateFromFile(p));
+                            if (File.Exists(p)) settings.AssemblyReferences.Add(p);
                         }
 
                         foreach (var dll in Directory.GetFiles(scriptsDir, "*.dll"))
                         {
                             string name = Path.GetFileName(dll);
-                            if (name.StartsWith("MiniDotNet") || name.StartsWith("Microsoft.CodeAnalysis") || name.StartsWith("System.")) continue;
-                            try { refs.Add(MetadataReference.CreateFromFile(dll)); } catch { }
+                            if (name.StartsWith("MiniDotNet") || name.StartsWith("System.")) continue;
+                            settings.AssemblyReferences.Add(dll);
                         }
 
-                        var compilation = CSharpCompilation.Create(
-                            Path.GetFileNameWithoutExtension(outDll),
-                            new[] { syntaxTree },
-                            refs,
-                            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, optimizationLevel: OptimizationLevel.Release)
-                        );
+                        settings.SourceFiles.Add(new SourceFile(Path.GetFileName(csPath), csPath, 1));
 
-                        var result = compilation.Emit(outDll);
-                        if (!result.Success)
+                        var ctx = new CompilerContext(settings, new StreamReportPrinter(sw));
+                        var driver = new Driver(ctx);
+                        if (!driver.Compile())
                         {
-                            var errors = string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
-                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + errors);
+                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + sw.ToString());
                             return null;
                         }
 
@@ -238,7 +237,6 @@ jobs:
         $srcRoot = "shvdn_src/source"
         $refDir = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
         $roslynCsc = (Get-ChildItem "C:\Program Files\dotnet\sdk" -Filter "csc.dll" -Recurse | Select-Object -First 1).FullName
-        $roslynDir = Split-Path -Parent $roslynCsc
 
         $refs = @(
           "/r:$refDir\mscorlib.dll",
@@ -249,11 +247,10 @@ jobs:
           "/r:$refDir\Microsoft.CSharp.dll",
           "/r:$refDir\System.Xml.dll",
           "/r:$refDir\System.Xml.Linq.dll",
-          "/r:$roslynDir\Microsoft.CodeAnalysis.dll",
-          "/r:$roslynDir\Microsoft.CodeAnalysis.CSharp.dll"
+          "/r:output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll"
         )
 
-        # 1. Core (includes MonoBridgeHost.cs + Roslyn support)
+        # 1. Core (includes MonoBridgeHost.cs + Mono.CSharp support)
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
         dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
           /out:"output/scripts/ScriptHookVDotNet.dll" $refs $coreFiles

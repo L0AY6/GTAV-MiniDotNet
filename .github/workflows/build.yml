@@ -26,16 +26,15 @@ jobs:
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
 
-    - name: Download Official ScriptHookVDotNet v3.6.0 Source
+    - name: Clone Official ScriptHookVDotNet v3.6.0 Source
       shell: pwsh
       run: |
-        Invoke-WebRequest -Uri "https://github.com" -OutFile "shvdn.zip"
-        Expand-Archive -Path "shvdn.zip" -DestinationPath "shvdn_src" -Force
+        git clone --depth 1 --branch v3.6.0 https://github.com shvdn_src
 
     - name: Inject MonoBridgeHost into Official Source
       shell: pwsh
       run: |
-        $coreDir = "shvdn_src/scripthookvdotnet-3.6.0/source/core"
+        $coreDir = "shvdn_src/source/core"
         
         $bridgeCode = @'
         using System;
@@ -50,7 +49,7 @@ jobs:
             {
                 private static SHVDN.ScriptDomain _domain;
                 private static bool _initTried = false;
-                private static bool[] _keyStates = new bool[256];
+                private static bool[] _keyStates = new bool[0x100];
 
                 [DllImport("user32.dll")]
                 private static extern short GetAsyncKeyState(int vKey);
@@ -118,7 +117,7 @@ jobs:
     - name: Compile Official ScriptHookVDotNet, v2 & v3
       shell: pwsh
       run: |
-        $srcRoot = "shvdn_src/scripthookvdotnet-3.6.0/source"
+        $srcRoot = "shvdn_src/source"
         $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }

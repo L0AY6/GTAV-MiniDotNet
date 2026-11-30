@@ -120,25 +120,35 @@ jobs:
       shell: pwsh
       run: |
         $srcRoot = "shvdn_src/source"
-        $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-        
+        $refDir = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+        $roslynCsc = (Get-ChildItem "C:\Program Files\dotnet\sdk" -Filter "csc.dll" -Recurse | Select-Object -First 1).FullName
+
+        $refs = @(
+          "/r:$refDir\mscorlib.dll",
+          "/r:$refDir\System.dll",
+          "/r:$refDir\System.Core.dll",
+          "/r:$refDir\System.Drawing.dll",
+          "/r:$refDir\System.Windows.Forms.dll",
+          "/r:$refDir\Microsoft.CSharp.dll",
+          "/r:$refDir\System.Xml.dll",
+          "/r:$refDir\System.Xml.Linq.dll"
+        )
+
+        # 1. Core
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
-        & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet.dll" `
-          /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll `
-          $coreFiles
+        dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
+          /out:"output/scripts/ScriptHookVDotNet.dll" $refs $coreFiles
 
+        # 2. API v2
         $v2Files = Get-ChildItem -Path "$srcRoot/scripting_v2" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
-        & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet2.dll" `
-          /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
-          /r:"output/scripts/ScriptHookVDotNet.dll" `
-          $v2Files
+        dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
+          /out:"output/scripts/ScriptHookVDotNet2.dll" $refs /r:"output/scripts/ScriptHookVDotNet.dll" $v2Files
 
+        # 3. API v3 + MonoBridgeHost
         $v3Files = Get-ChildItem -Path "$srcRoot/scripting_v3" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
         $bridgeFile = "$srcRoot/core/MonoBridgeHost.cs"
-        & $csc /target:library /unsafe /optimize+ /platform:x64 /out:"output/scripts/ScriptHookVDotNet3.dll" `
-          /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll `
-          /r:"output/scripts/ScriptHookVDotNet.dll" `
-          $v3Files $bridgeFile
+        dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
+          /out:"output/scripts/ScriptHookVDotNet3.dll" $refs /r:"output/scripts/ScriptHookVDotNet.dll" $v3Files $bridgeFile
 
     - name: Compile C++ ASI Loader (MiniDotNet.asi)
       shell: cmd

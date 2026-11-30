@@ -33,6 +33,14 @@ jobs:
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
 
+    - name: Bundle Lightweight Roslyn C# Compiler for .cs Mods
+      shell: pwsh
+      run: |
+        $sdkDir = (Get-ChildItem "C:\Program Files\dotnet\sdk" -Filter "Microsoft.CodeAnalysis.CSharp.dll" -Recurse | Select-Object -First 1).DirectoryName
+        Copy-Item "$sdkDir\Microsoft.CodeAnalysis.dll" "output/scripts/" -Force
+        Copy-Item "$sdkDir\Microsoft.CodeAnalysis.CSharp.dll" "output/scripts/" -Force
+        Copy-Item "$sdkDir\System.Collections.Immutable.dll" "output/scripts/" -Force -ErrorAction SilentlyContinue
+        Copy-Item "$sdkDir\System.Reflection.Metadata.dll" "output/scripts/" -Force -ErrorAction SilentlyContinue
     - name: Patch & Inject MonoBridgeHost into Official Source
       shell: pwsh
       run: |
@@ -51,15 +59,19 @@ jobs:
         $sdCode = Get-Content $sdPath -Raw
         $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
         $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
-        $sdCode = $sdCode -replace 'bool LoadScriptsFromSource\(string filename\)\s*\{', 'bool LoadScriptsFromSource(string filename) { Log.Message(Log.Level.Warning, "Skipping raw .cs file (not supported in lightweight Mono): ", filename); return false;'
+        $sdCode = $sdCode -replace 'bool LoadScriptsFromSource\(string filename\)\s*\{', 'bool LoadScriptsFromSource(string filename) { string compiled = GTA.MonoBridgeHost.CompileCsFile(filename); if (!string.IsNullOrEmpty(compiled)) return LoadScriptsFromAssembly(compiled); return false;'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
         
         $bridgeCode = @'
         using System;
+        using System.Collections.Generic;
         using System.IO;
+        using System.Linq;
         using System.Reflection;
         using System.Runtime.InteropServices;
         using System.Windows.Forms;
+        using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.CSharp;
 
         namespace GTA
         {
@@ -67,12 +79,69 @@ jobs:
             {
                 private static SHVDN.ScriptDomain _domain;
                 private static bool _initTried = false;
+                private static bool _didInit = false;
                 private static bool[] _keyStates = new bool[0x100];
 
                 [DllImport("user32.dll")]
                 private static extern short GetAsyncKeyState(int vKey);
 
-                public static void TickAll()
+                public static string CompileCsFile(string csPath)
+                {
+                    try
+                    {
+                        string baseDir = Directory.GetCurrentDirectory();
+                        string scriptsDir = Path.Combine(baseDir, "scripts");
+                        string monoLibDir = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
+                        string cacheDir = Path.Combine(scriptsDir, ".cache");
+                        Directory.CreateDirectory(cacheDir);
+
+                        string outDll = Path.Combine(cacheDir, Path.GetFileNameWithoutExtension(csPath) + ".compiled.dll");
+                        if (File.Exists(outDll) && File.GetLastWriteTimeUtc(outDll) >= File.GetLastWriteTimeUtc(csPath))
+                            return outDll;
+
+                        string sourceText = File.ReadAllText(csPath);
+                        var syntaxTree = CSharpSyntaxTree.ParseText(sourceText);
+
+                        var refs = new List<MetadataReference>();
+                        string[] coreDlls = { "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
+                        foreach (var dll in coreDlls)
+                        {
+                            string p = Path.Combine(monoLibDir, dll);
+                            if (File.Exists(p)) refs.Add(MetadataReference.CreateFromFile(p));
+                        }
+
+                        foreach (var dll in Directory.GetFiles(scriptsDir, "*.dll"))
+                        {
+                            string name = Path.GetFileName(dll);
+                            if (name.StartsWith("MiniDotNet") || name.StartsWith("Microsoft.CodeAnalysis") || name.StartsWith("System.")) continue;
+                            try { refs.Add(MetadataReference.CreateFromFile(dll)); } catch { }
+                        }
+
+                        var compilation = CSharpCompilation.Create(
+                            Path.GetFileNameWithoutExtension(outDll),
+                            new[] { syntaxTree },
+                            refs,
+                            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, optimizationLevel: OptimizationLevel.Release)
+                        );
+
+                        var result = compilation.Emit(outDll);
+                        if (!result.Success)
+                        {
+                            var errors = string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + errors);
+                            return null;
+                        }
+
+                        SHVDN.Log.Message(SHVDN.Log.Level.Info, "Compiled .cs mod successfully: " + Path.GetFileName(csPath));
+                        return outDll;
+                    }
+                    catch (Exception ex)
+                    {
+                        SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compiler Exception: ", ex.ToString());
+                        return null;
+                    }
+                }
+                                public static void TickAll()
                 {
                     if (!_initTried)
                     {
@@ -85,21 +154,33 @@ jobs:
 
                             AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
                             {
-                                string asmName = new AssemblyName(args.Name).Name + ".dll";
-                                string monoPath = Path.Combine(monoLibDir, asmName);
-                                if (File.Exists(monoPath)) return Assembly.LoadFrom(monoPath);
-                                string scriptPath = Path.Combine(scriptsDir, asmName);
+                                string shortName = new AssemblyName(args.Name).Name;
+                                if (shortName.Equals("ScriptHookVDotNet", StringComparison.OrdinalIgnoreCase))
+                                    return typeof(MonoBridgeHost).Assembly;
+
+                                string asmFile = shortName + ".dll";
+                                string scriptPath = Path.Combine(scriptsDir, asmFile);
                                 if (File.Exists(scriptPath)) return Assembly.LoadFrom(scriptPath);
+                                string monoPath = Path.Combine(monoLibDir, asmFile);
+                                if (File.Exists(monoPath)) return Assembly.LoadFrom(monoPath);
                                 return null;
                             };
 
                             SHVDN.Log.Clear();
                             SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
+                            
+                            string v2Path = Path.Combine(scriptsDir, "ScriptHookVDotNet2.dll");
+                            string v3Path = Path.Combine(scriptsDir, "ScriptHookVDotNet3.dll");
+                            if (File.Exists(v2Path)) Assembly.LoadFrom(v2Path);
+                            if (File.Exists(v3Path)) Assembly.LoadFrom(v3Path);
+
                             _domain = SHVDN.ScriptDomain.Load(scriptsDir, scriptsDir);
                             if (_domain != null)
                             {
                                 _domain.Start();
-                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "Official ScriptDomain started successfully!");
+                                var scriptsField = typeof(SHVDN.ScriptDomain).GetField("runningScripts", BindingFlags.Instance | BindingFlags.NonPublic);
+                                var list = scriptsField?.GetValue(_domain) as System.Collections.ICollection;
+                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "Running scripts count: " + (list != null ? list.Count.ToString() : "unknown"));
                             }
                         }
                         catch (Exception ex)
@@ -112,6 +193,13 @@ jobs:
                     {
                         try
                         {
+                            if (!_didInit)
+                            {
+                                _didInit = true;
+                                var doInit = typeof(SHVDN.ScriptDomain).GetMethod("DoInit", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                                if (doInit != null) doInit.Invoke(_domain, null);
+                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "DoInit executed successfully!");
+                            }
                             PollKeyboard();
                             _domain.DoTick();
                         }
@@ -150,6 +238,7 @@ jobs:
         $srcRoot = "shvdn_src/source"
         $refDir = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
         $roslynCsc = (Get-ChildItem "C:\Program Files\dotnet\sdk" -Filter "csc.dll" -Recurse | Select-Object -First 1).FullName
+        $roslynDir = Split-Path -Parent $roslynCsc
 
         $refs = @(
           "/r:$refDir\mscorlib.dll",
@@ -159,10 +248,12 @@ jobs:
           "/r:$refDir\System.Windows.Forms.dll",
           "/r:$refDir\Microsoft.CSharp.dll",
           "/r:$refDir\System.Xml.dll",
-          "/r:$refDir\System.Xml.Linq.dll"
+          "/r:$refDir\System.Xml.Linq.dll",
+          "/r:$roslynDir\Microsoft.CodeAnalysis.dll",
+          "/r:$roslynDir\Microsoft.CodeAnalysis.CSharp.dll"
         )
 
-        # 1. Core (includes MonoBridgeHost.cs)
+        # 1. Core (includes MonoBridgeHost.cs + Roslyn support)
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
         dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
           /out:"output/scripts/ScriptHookVDotNet.dll" $refs $coreFiles

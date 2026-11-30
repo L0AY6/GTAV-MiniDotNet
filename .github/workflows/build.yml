@@ -49,8 +49,8 @@ jobs:
 
         $sdPath = "$coreDir/ScriptDomain.cs"
         $sdCode = Get-Content $sdPath -Raw
-        $sdCode = $sdCode -replace 'AppDomain\.CreateDomain\([^\)]+\)', 'AppDomain.CurrentDomain'
-        $sdCode = $sdCode -replace 'AppDomain\.Unload\([^\)]+\);', ''
+        $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
+        $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
         
         $bridgeCode = @'

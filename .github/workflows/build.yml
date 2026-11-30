@@ -142,7 +142,7 @@ jobs:
                         return null;
                     }
                 }
-                public static void TickAll()
+                                        public static void TickAll()
                 {
                     if (!_initTried)
                     {
@@ -169,19 +169,13 @@ jobs:
 
                             SHVDN.Log.Clear();
                             SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
-                            
-                            string v2Path = Path.Combine(scriptsDir, "ScriptHookVDotNet2.dll");
-                            string v3Path = Path.Combine(scriptsDir, "ScriptHookVDotNet3.dll");
-                            if (File.Exists(v2Path)) Assembly.LoadFrom(v2Path);
-                            if (File.Exists(v3Path)) Assembly.LoadFrom(v3Path);
 
                             _domain = SHVDN.ScriptDomain.Load(scriptsDir, scriptsDir);
                             if (_domain != null)
                             {
+                                _domain.AppDomain.DoCallBack(SetupChildDomain);
                                 _domain.Start();
-                                var scriptsField = typeof(SHVDN.ScriptDomain).GetField("runningScripts", BindingFlags.Instance | BindingFlags.NonPublic);
-                                var list = scriptsField?.GetValue(_domain) as System.Collections.ICollection;
-                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "Running scripts count: " + (list != null ? list.Count.ToString() : "unknown"));
+                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "Official ScriptDomain started successfully!");
                             }
                         }
                         catch (Exception ex)
@@ -209,6 +203,32 @@ jobs:
                             SHVDN.Log.Message(SHVDN.Log.Level.Error, "MonoBridge Tick Error: ", ex.ToString());
                         }
                     }
+                }
+
+                private static void SetupChildDomain()
+                {
+                    string baseDir = Directory.GetCurrentDirectory();
+                    string scriptsDir = Path.Combine(baseDir, "scripts");
+                    string monoLibDir = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
+
+                    AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+                    {
+                        string shortName = new AssemblyName(args.Name).Name;
+                        if (shortName.Equals("ScriptHookVDotNet", StringComparison.OrdinalIgnoreCase))
+                            return typeof(MonoBridgeHost).Assembly;
+
+                        string asmFile = shortName + ".dll";
+                        string scriptPath = Path.Combine(scriptsDir, asmFile);
+                        if (File.Exists(scriptPath)) return Assembly.LoadFrom(scriptPath);
+                        string monoPath = Path.Combine(monoLibDir, asmFile);
+                        if (File.Exists(monoPath)) return Assembly.LoadFrom(monoPath);
+                        return null;
+                    };
+
+                    string v2Path = Path.Combine(scriptsDir, "ScriptHookVDotNet2.dll");
+                    string v3Path = Path.Combine(scriptsDir, "ScriptHookVDotNet3.dll");
+                    if (File.Exists(v2Path)) Assembly.LoadFrom(v2Path);
+                    if (File.Exists(v3Path)) Assembly.LoadFrom(v3Path);
                 }
 
                 private static void PollKeyboard()
@@ -277,4 +297,3 @@ jobs:
       with:
         name: GTAV-MiniDotNet-FullOfficial
         path: output/
-        

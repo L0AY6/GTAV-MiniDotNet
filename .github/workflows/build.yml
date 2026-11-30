@@ -134,7 +134,7 @@ jobs:
           "/r:$refDir\System.Xml.Linq.dll"
         )
 
-        # 1. Core (includes MonoBridgeHost.cs so internal methods work directly)
+        # 1. Core (includes MonoBridgeHost.cs)
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
         dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
           /out:"output/scripts/ScriptHookVDotNet.dll" $refs $coreFiles
@@ -144,7 +144,7 @@ jobs:
         dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
           /out:"output/scripts/ScriptHookVDotNet2.dll" $refs /r:"output/scripts/ScriptHookVDotNet.dll" $v2Files
 
-        # 3. API v3 (now clean without duplicate bridge file)
+        # 3. API v3
         $v3Files = Get-ChildItem -Path "$srcRoot/scripting_v3" -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName }
         dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
           /out:"output/scripts/ScriptHookVDotNet3.dll" $refs /r:"output/scripts/ScriptHookVDotNet.dll" $v3Files
@@ -152,7 +152,7 @@ jobs:
     - name: Compile C++ ASI Loader (MiniDotNet.asi)
       shell: cmd
       run: |
-        cl /LD /EHsc /O2 /MT /std:c++17 Loader/dllmain.cpp /Fe:output/MiniDotNet.asi
+        cl /LD /EHsc /O2 /MT /std:c++17 Loader/dllmain.cpp user32.lib /Fe:output/MiniDotNet.asi
 
     - name: Upload Built Mod Artifacts
       uses: actions/upload-artifact@v4

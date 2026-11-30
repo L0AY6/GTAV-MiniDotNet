@@ -124,8 +124,10 @@ jobs:
                         settings.SourceFiles.Add(new SourceFile(Path.GetFileName(csPath), csPath, 1));
 
                         var ctx = new CompilerContext(settings, new StreamReportPrinter(sw));
-                        var driver = new Driver(ctx);
-                        if (!driver.Compile())
+                        var driverType = typeof(CompilerContext).Assembly.GetType("Mono.CSharp.Driver");
+                        var driver = Activator.CreateInstance(driverType, ctx);
+                        bool ok = (bool)driverType.GetMethod("Compile").Invoke(driver, null);
+                        if (!ok)
                         {
                             SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + sw.ToString());
                             return null;
@@ -275,3 +277,4 @@ jobs:
       with:
         name: GTAV-MiniDotNet-FullOfficial
         path: output/
+        

@@ -51,6 +51,7 @@ jobs:
         $sdCode = Get-Content $sdPath -Raw
         $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
         $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
+        $sdCode = $sdCode -replace 'bool LoadScriptsFromSource\(string filename\)\s*\{', 'bool LoadScriptsFromSource(string filename) { Log.Message(Log.Level.Warning, "Skipping raw .cs file (not supported in lightweight Mono): ", filename); return false;'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
         
         $bridgeCode = @'

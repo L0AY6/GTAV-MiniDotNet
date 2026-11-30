@@ -46,6 +46,11 @@ jobs:
             Set-Content -Path $_.FullName -Value $content -Encoding UTF8
           }
         }
+
+        $sdPath = "$coreDir/ScriptDomain.cs"
+        $sdCode = Get-Content $sdPath -Raw
+        $sdCode = $sdCode -replace 'AppDomain\.CreateDomain\("ScriptDomain_" \+ [^,]+, null, setup\)', 'AppDomain.CurrentDomain'
+        Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
         
         $bridgeCode = @'
         using System;
@@ -72,10 +77,22 @@ jobs:
                         _initTried = true;
                         try
                         {
-                            SHVDN.Log.Clear();
-                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
                             string baseDir = Directory.GetCurrentDirectory();
                             string scriptsDir = Path.Combine(baseDir, "scripts");
+                            string monoLibDir = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
+
+                            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+                            {
+                                string asmName = new AssemblyName(args.Name).Name + ".dll";
+                                string monoPath = Path.Combine(monoLibDir, asmName);
+                                if (File.Exists(monoPath)) return Assembly.LoadFrom(monoPath);
+                                string scriptPath = Path.Combine(scriptsDir, asmName);
+                                if (File.Exists(scriptPath)) return Assembly.LoadFrom(scriptPath);
+                                return null;
+                            };
+
+                            SHVDN.Log.Clear();
+                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
                             _domain = SHVDN.ScriptDomain.Load(scriptsDir, scriptsDir);
                             if (_domain != null)
                             {
@@ -168,4 +185,3 @@ jobs:
       with:
         name: GTAV-MiniDotNet-FullOfficial
         path: output/
-        

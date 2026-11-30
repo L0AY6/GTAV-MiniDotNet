@@ -37,9 +37,9 @@ jobs:
       shell: pwsh
       run: |
         New-Item -ItemType Directory -Force -Path "output/scripts/mono/lib/mono/4.5" | Out-Null
-        Invoke-WebRequest -Uri "https://nuget.org" -OutFile "monocsharp.zip"
-        Expand-Archive -Path "monocsharp.zip" -DestinationPath "monocsharp_pkg" -Force
-        $dll = Get-ChildItem -Path "monocsharp_pkg" -Filter "Mono.CSharp.dll" -Recurse | Select-Object -First 1
+        dotnet new classlib -n TempPkg -o temp_pkg --force
+        dotnet add temp_pkg/TempPkg.csproj package Mono.CSharp --version 4.0.0.143
+        $dll = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages\mono.csharp" -Filter "Mono.CSharp.dll" -Recurse | Select-Object -First 1
         Copy-Item $dll.FullName "output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll" -Force
     - name: Patch & Inject MonoBridgeHost into Official Source
       shell: pwsh
@@ -140,7 +140,7 @@ jobs:
                         return null;
                     }
                 }
-                                public static void TickAll()
+                public static void TickAll()
                 {
                     if (!_initTried)
                     {

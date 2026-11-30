@@ -33,10 +33,19 @@ jobs:
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
 
-    - name: Inject MonoBridgeHost into Official Source
+    - name: Patch & Inject MonoBridgeHost into Official Source
       shell: pwsh
       run: |
-        $coreDir = "shvdn_src/source/core"
+        $srcRoot = "shvdn_src/source"
+        $coreDir = "$srcRoot/core"
+
+        Get-ChildItem -Path $srcRoot -Recurse -Filter "*.cs" | ForEach-Object {
+          $content = Get-Content $_.FullName -Raw
+          if ($content -match "ScriptHookVDotNet\.asi") {
+            $content = $content -replace "ScriptHookVDotNet\.asi", "MiniDotNet.asi"
+            Set-Content -Path $_.FullName -Value $content -Encoding UTF8
+          }
+        }
         
         $bridgeCode = @'
         using System;
@@ -65,7 +74,7 @@ jobs:
                         {
                             SHVDN.Log.Clear();
                             SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
-                            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                            string baseDir = Directory.GetCurrentDirectory();
                             string scriptsDir = Path.Combine(baseDir, "scripts");
                             _domain = SHVDN.ScriptDomain.Load(scriptsDir, scriptsDir);
                             if (_domain != null)
@@ -159,3 +168,4 @@ jobs:
       with:
         name: GTAV-MiniDotNet-FullOfficial
         path: output/
+        

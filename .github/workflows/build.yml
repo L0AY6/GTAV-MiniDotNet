@@ -27,9 +27,11 @@ jobs:
         New-Item -ItemType Directory -Force -Path "output/scripts/mono" | Out-Null
         Invoke-WebRequest -Uri "https://mono-project.com" -OutFile "mono.msi"
         Start-Process msiexec.exe -Wait -ArgumentList '/a mono.msi /qn TARGETDIR="C:\MonoExtract"'
-        Copy-Item "C:\MonoExtract\Mono\bin\mono-2.0-sgen.dll" "output/scripts/mono/" -Force
-        Copy-Item "C:\MonoExtract\Mono\lib" "output/scripts/mono/" -Recurse -Force
-        Copy-Item "C:\MonoExtract\Mono\etc" "output/scripts/mono/" -Recurse -Force
+        $monoDll = Get-ChildItem -Path "C:\MonoExtract" -Filter "mono-2.0-sgen.dll" -Recurse | Select-Object -First 1
+        $monoRoot = Split-Path -Parent (Split-Path -Parent $monoDll.FullName)
+        Copy-Item $monoDll.FullName "output/scripts/mono/" -Force
+        Copy-Item "$monoRoot\lib" "output/scripts/mono/" -Recurse -Force
+        Copy-Item "$monoRoot\etc" "output/scripts/mono/" -Recurse -Force
 
     - name: Build MiniDotNet Core Engine (Native AOT)
       shell: pwsh

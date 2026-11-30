@@ -13,6 +13,13 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
+    - name: Checkout Official ScriptHookVDotNet v3.6.0
+      uses: actions/checkout@v4
+      with:
+        repository: crosire/scripthookvdotnet
+        ref: v3.6.0
+        path: shvdn_src
+
     - name: Setup .NET 8 SDK
       uses: actions/setup-dotnet@v4
       with:
@@ -25,11 +32,6 @@ jobs:
       shell: pwsh
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
-
-    - name: Clone Official ScriptHookVDotNet v3.6.0 Source
-      shell: pwsh
-      run: |
-        git clone --depth 1 --branch v3.6.0 https://github.com shvdn_src
 
     - name: Inject MonoBridgeHost into Official Source
       shell: pwsh

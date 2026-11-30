@@ -85,7 +85,6 @@ void LogF(const char* fmt, ...) {
 bool PathExists(const char* p) {
     return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
 }
-
 extern "C" __declspec(dllexport) void __cdecl BridgeNativeInit(uint64_t hash) {
     if (pNativeInit) pNativeInit(hash);
 }
@@ -114,6 +113,7 @@ void LogMonoException(void* exc) {
     LogMessage(utf8);
     if (pMonoFree) pMonoFree(utf8);
 }
+
 void PreloadCoreDll(void* domain, mono_domain_assembly_open_t pAsmOpen, const char* baseDir, const char* dllName) {
     char* full = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PATH);
     wsprintfA(full, "%s\\scripts\\mono\\lib\\mono\\4.5\\%s", baseDir, dllName);
@@ -133,7 +133,7 @@ void InitMonoBridge(const char* baseDir) {
     wsprintfA(monoDllPath, "%s\\scripts\\mono\\mono-2.0-sgen.dll", baseDir);
     wsprintfA(libDir, "%s\\scripts\\mono\\lib", baseDir);
     wsprintfA(etcDir, "%s\\scripts\\mono\\etc", baseDir);
-    wsprintfA(shimPath, "%s\\scripts\\ScriptHookVDotNet3.dll", baseDir);
+    wsprintfA(shimPath, "%s\\scripts\\ScriptHookVDotNet.dll", baseDir);
 
     HMODULE hMono = LoadLibraryExA(monoDllPath, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!hMono) {
@@ -169,7 +169,7 @@ void InitMonoBridge(const char* baseDir) {
 
     void* asmShim = pAsmOpen(domain, shimPath);
     if (!asmShim) {
-        LogMessage("[Mono] failed to open ScriptHookVDotNet3.dll");
+        LogMessage("[Mono] failed to open ScriptHookVDotNet.dll");
         return;
     }
 
@@ -181,9 +181,8 @@ void InitMonoBridge(const char* baseDir) {
     if (!g_MonoTickMethod) return;
 
     g_MonoReady = true;
-    LogMessage("[SUCCESS] Mono Runtime & ScriptHookVDotNet3 Bridge Active!");
+    LogMessage("[SUCCESS] Mono Runtime & Official ScriptHookVDotNet Bridge Active!");
 }
-
 void LoadPluginDll(const wchar_t* dllPath, const wchar_t* fileName, bool isCore) {
     HMODULE hMod = LoadLibraryW(dllPath);
     if (!hMod) return;

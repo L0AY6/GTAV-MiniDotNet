@@ -41,7 +41,7 @@ jobs:
         dotnet add temp_pkg/TempPkg.csproj package Mono.CSharp --version 4.0.0.143
         $dll = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages\mono.csharp" -Filter "Mono.CSharp.dll" -Recurse | Select-Object -First 1
         Copy-Item $dll.FullName "output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll" -Force
-            - name: Patch & Inject Direct MonoBridgeHost into Official Source
+    - name: Patch & Inject Direct MonoBridgeHost into Official Source
       shell: pwsh
       run: |
         $srcRoot = "shvdn_src/source"

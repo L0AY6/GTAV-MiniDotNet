@@ -64,103 +64,6 @@ jobs:
 
         $bridgeCode = @'
         using System;
-        using System.Collections.Generic;
-        using System.IO;
-        using System.Linq;
-        using System.Reflection;
-        using System.Runtime.InteropServices;
-        using System.Runtime.Serialization;
-        using System.Windows.Forms;
-        using Mono.CSharp;
-
-        namespace GTA
-        {
-            public static class MonoBridgeHost
-            {
-                private class ActiveScript
-                {
-                    public string Name;
-                    public object Instance;
-                    public EventHandler TickHandler;
-                    public KeyEventHandler KeyDownHandler;
-                    public KeyEventHandler KeyUpHandler;
-                    public int Interval;
-                    public int NextTickTime;
-                }
-
-                private static List<ActiveScript> _scripts = new List<ActiveScript>();
-                private static bool _initTried = false;
-                private static bool[] _keyStates = new bool[0x100];
-
-                [DllImport("user32.dll")]
-                private static extern short GetAsyncKeyState(int vKey);
-
-                public static void EnsureFakeDomain(string scriptsDir)
-                {
-                    try
-                    {
-                        var sdType = typeof(SHVDN.ScriptDomain);
-                        var curProp = sdType.GetProperty("CurrentDomain", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                        if (curProp != null && curProp.GetValue(null) == null)
-                        {
-                            var fakeDomain = FormatterServices.GetUninitializedObject(sdType);
-                            var curField = sdType.GetField("<CurrentDomain>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic);
-                            if (curField != null) curField.SetValue(null, fakeDomain);
-                            else if (curProp.CanWrite) curProp.SetValue(null, fakeDomain);
-                        }
-                    }
-                    catch { }
-                }
-
-                public static string CompileCsFile(string csPath)
-                {
-                    try
-                    {
-                        string baseDir = Directory.GetCurrentDirectory();
-                        string scriptsDir = Path.Combine(baseDir, "scripts");
-                        string monoLibDir = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
-                        string cacheDir = Path.Combine(scriptsDir, ".cache");
-                        Directory.CreateDirectory(cacheDir);
-
-                        string outDll = Path.Combine(cacheDir, Path.GetFileNameWithoutExtension(csPath) + ".compiled.dll");
-                        if (File.Exists(outDll) && File.GetLastWriteTimeUtc(outDll) >= File.GetLastWriteTimeUtc(csPath))
-                            return outDll;
-
-                        var sw = new StringWriter();
-                        var settings = new CompilerSettings
-                        {
-                            Target = Target.Library,
-                            OutputFile = outDll,
-                            Unsafe = true,
-                            Optimize = true,
-                            StdLib = false
-                        };
-
-                        string[] coreDlls = { "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
-                        foreach (var dll in coreDlls)
-    - name: Patch & Inject Direct MonoBridgeHost into Official Source
-      shell: pwsh
-      run: |
-        $srcRoot = "shvdn_src/source"
-        $coreDir = "$srcRoot/core"
-
-        Get-ChildItem -Path $srcRoot -Recurse -Filter "*.cs" | ForEach-Object {
-          $content = Get-Content $_.FullName -Raw
-          if ($content -match "ScriptHookVDotNet\.asi") {
-            $content = $content -replace "ScriptHookVDotNet\.asi", "MiniDotNet.asi"
-            Set-Content -Path $_.FullName -Value $content -Encoding UTF8
-          }
-        }
-
-        $sdPath = "$coreDir/ScriptDomain.cs"
-        $sdCode = Get-Content $sdPath -Raw
-        $sdCode = $sdCode -replace 'ShadowCopyFiles\s*=\s*"true"', 'ShadowCopyFiles = "false"'
-        $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.ShadowCopyFiles = "false"; setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
-        $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.ShadowCopyFiles = "false"; setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
-        Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
-
-        $bridgeCode = @'
-        using System;
         using System.Collections;
         using System.Collections.Generic;
         using System.IO;
@@ -233,7 +136,7 @@ jobs:
 
                         string sourceText = File.ReadAllText(csPath);
                         bool useV2 = csPath.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                     sourceText.Contains("GTA.Math") == false && sourceText.Contains("Function.Call");
+                                     (sourceText.Contains("GTA.Math") == false && sourceText.Contains("Function.Call"));
 
                         var sw = new StringWriter();
                         var settings = new CompilerSettings
@@ -283,7 +186,6 @@ jobs:
                         return null;
                     }
                 }
-
                 private static void LoadAssemblyScripts(string dllPath, string scriptsDir)
                 {
                     try
@@ -447,7 +349,7 @@ jobs:
                 }
             }
         }
-        '@
+'@
 
         Set-Content -Path "$coreDir/MonoBridgeHost.cs" -Value $bridgeCode -Encoding UTF8
 

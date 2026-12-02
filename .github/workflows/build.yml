@@ -41,7 +41,7 @@ jobs:
         dotnet add temp_pkg/TempPkg.csproj package Mono.CSharp --version 4.0.0.143
         $dll = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages\mono.csharp" -Filter "Mono.CSharp.dll" -Recurse | Select-Object -First 1
         Copy-Item $dll.FullName "output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll" -Force
-    - name: Patch & Inject MonoBridgeHost into Official Source
+            - name: Patch & Inject Direct MonoBridgeHost into Official Source
       shell: pwsh
       run: |
         $srcRoot = "shvdn_src/source"
@@ -57,15 +57,16 @@ jobs:
 
         $sdPath = "$coreDir/ScriptDomain.cs"
         $sdCode = Get-Content $sdPath -Raw
-        $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
-        $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
-        $sdCode = $sdCode -replace 'bool LoadScriptsFromSource\(string filename\)\s*\{', 'bool LoadScriptsFromSource(string filename) { string compiled = GTA.MonoBridgeHost.CompileCsFile(filename); if (!string.IsNullOrEmpty(compiled)) return LoadScriptsFromAssembly(compiled); return false;'
+        $sdCode = $sdCode -replace 'ShadowCopyFiles\s*=\s*"true"', 'ShadowCopyFiles = "false"'
+        $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.ShadowCopyFiles = "false"; setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
+        $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.ShadowCopyFiles = "false"; setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
-        
+
         $bridgeCode = @'
         using System;
         using System.Collections.Generic;
         using System.IO;
+        using System.Linq;
         using System.Reflection;
         using System.Runtime.InteropServices;
         using System.Windows.Forms;
@@ -75,9 +76,19 @@ jobs:
         {
             public static class MonoBridgeHost
             {
-                private static SHVDN.ScriptDomain _domain;
+                private class ActiveScript
+                {
+                    public string Name;
+                    public object Instance;
+                    public EventHandler TickHandler;
+                    public KeyEventHandler KeyDownHandler;
+                    public KeyEventHandler KeyUpHandler;
+                    public int Interval;
+                    public int NextTickTime;
+                }
+
+                private static List<ActiveScript> _scripts = new List<ActiveScript>();
                 private static bool _initTried = false;
-                private static bool _didInit = false;
                 private static bool[] _keyStates = new bool[0x100];
 
                 [DllImport("user32.dll")]
@@ -133,7 +144,7 @@ jobs:
                             return null;
                         }
 
-                        SHVDN.Log.Message(SHVDN.Log.Level.Info, "Compiled .cs mod successfully: " + Path.GetFileName(csPath));
+                        SHVDN.Log.Message(SHVDN.Log.Level.Info, "Compiled .cs mod: " + Path.GetFileName(csPath));
                         return outDll;
                     }
                     catch (Exception ex)
@@ -142,7 +153,54 @@ jobs:
                         return null;
                     }
                 }
-                                        public static void TickAll()
+                private static void LoadAssemblyScripts(string dllPath, string scriptsDir)
+                {
+                    try
+                    {
+                        Assembly asm = Assembly.LoadFrom(dllPath);
+                        Type[] types;
+                        try { types = asm.GetTypes(); }
+                        catch (ReflectionTypeLoadException rtle) { types = rtle.Types.Where(t => t != null).ToArray(); }
+
+                        foreach (var t in types)
+                        {
+                            if (t == null || t.IsAbstract || !t.IsClass) continue;
+                            bool isScript = false;
+                            Type baseT = t.BaseType;
+                            while (baseT != null)
+                            {
+                                if (baseT.FullName == "GTA.Script") { isScript = true; break; }
+                                baseT = baseT.BaseType;
+                            }
+                            if (!isScript) continue;
+
+                            object inst = Activator.CreateInstance(t);
+                            string fileNameProp = Path.Combine(scriptsDir, Path.GetFileName(dllPath));
+                            var fnField = t.BaseType.GetField("_filename", BindingFlags.Instance | BindingFlags.NonPublic);
+                            if (fnField != null) fnField.SetValue(inst, fileNameProp);
+
+                            var active = new ActiveScript
+                            {
+                                Name = t.FullName,
+                                Instance = inst,
+                                TickHandler = (EventHandler)t.BaseType.GetField("Tick", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(inst),
+                                KeyDownHandler = (KeyEventHandler)t.BaseType.GetField("KeyDown", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(inst),
+                                KeyUpHandler = (KeyEventHandler)t.BaseType.GetField("KeyUp", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(inst),
+                                Interval = 0,
+                                NextTickTime = 0
+                            };
+
+                            _scripts.Add(active);
+                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "LOADED & STARTED MOD: " + t.FullName);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        SHVDN.Log.Message(SHVDN.Log.Level.Error, "Error loading " + Path.GetFileName(dllPath) + ": " + ex.ToString());
+                    }
+                }
+
+                public static void TickAll()
                 {
                     if (!_initTried)
                     {
@@ -168,67 +226,55 @@ jobs:
                             };
 
                             SHVDN.Log.Clear();
-                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "Initializing Official ScriptHookVDotNet Engine via MiniDotNet MonoBridge...");
+                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "MiniDotNet Direct Official Engine Initializing...");
 
-                            _domain = SHVDN.ScriptDomain.Load(scriptsDir, scriptsDir);
-                            if (_domain != null)
+                            string[] ignoreDlls = { "MiniDotNet.Core.dll", "ScriptHookVDotNet.dll", "ScriptHookVDotNet2.dll", "ScriptHookVDotNet3.dll", "NativeUI.dll", "Mono.CSharp.dll" };
+
+                            foreach (string dll in Directory.GetFiles(scriptsDir, "*.dll"))
                             {
-                                _domain.AppDomain.DoCallBack(SetupChildDomain);
-                                _domain.Start();
-                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "Official ScriptDomain started successfully!");
+                                string name = Path.GetFileName(dll);
+                                if (ignoreDlls.Any(x => x.Equals(name, StringComparison.OrdinalIgnoreCase)) || name.StartsWith("LemonUI", StringComparison.OrdinalIgnoreCase) || name.StartsWith("System.", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+                                LoadAssemblyScripts(dll, scriptsDir);
                             }
+
+                            foreach (string cs in Directory.GetFiles(scriptsDir, "*.cs"))
+                            {
+                                string compiled = CompileCsFile(cs);
+                                if (!string.IsNullOrEmpty(compiled))
+                                    LoadAssemblyScripts(compiled, scriptsDir);
+                            }
+
+                            SHVDN.Log.Message(SHVDN.Log.Level.Info, "Total Active Scripts Running: " + _scripts.Count);
                         }
                         catch (Exception ex)
                         {
-                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "MonoBridge Init Error: ", ex.ToString());
+                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "Init Error: " + ex.ToString());
                         }
                     }
-
-                    if (_domain != null)
+                    if (_scripts.Count > 0)
                     {
-                        try
+                        PollKeyboard();
+                        int now = Environment.TickCount;
+                        for (int i = 0; i < _scripts.Count; i++)
                         {
-                            if (!_didInit)
+                            var s = _scripts[i];
+                            if (now < s.NextTickTime) continue;
+                            try
                             {
-                                _didInit = true;
-                                var doInit = typeof(SHVDN.ScriptDomain).GetMethod("DoInit", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                                if (doInit != null) doInit.Invoke(_domain, null);
-                                SHVDN.Log.Message(SHVDN.Log.Level.Info, "DoInit executed successfully!");
+                                if (s.TickHandler == null)
+                                    s.TickHandler = (EventHandler)s.Instance.GetType().BaseType.GetField("Tick", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(s.Instance);
+                                s.TickHandler?.Invoke(s.Instance, EventArgs.Empty);
+                                var intProp = s.Instance.GetType().BaseType.GetProperty("Interval", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                                int interval = intProp != null ? (int)intProp.GetValue(s.Instance) : 0;
+                                if (interval > 0) s.NextTickTime = now + interval;
                             }
-                            PollKeyboard();
-                            _domain.DoTick();
-                        }
-                        catch (Exception ex)
-                        {
-                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "MonoBridge Tick Error: ", ex.ToString());
+                            catch (Exception ex)
+                            {
+                                SHVDN.Log.Message(SHVDN.Log.Level.Error, "Tick Error in " + s.Name + ": " + ex.Message);
+                            }
                         }
                     }
-                }
-
-                private static void SetupChildDomain()
-                {
-                    string baseDir = Directory.GetCurrentDirectory();
-                    string scriptsDir = Path.Combine(baseDir, "scripts");
-                    string monoLibDir = Path.Combine(scriptsDir, "mono", "lib", "mono", "4.5");
-
-                    AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
-                    {
-                        string shortName = new AssemblyName(args.Name).Name;
-                        if (shortName.Equals("ScriptHookVDotNet", StringComparison.OrdinalIgnoreCase))
-                            return typeof(MonoBridgeHost).Assembly;
-
-                        string asmFile = shortName + ".dll";
-                        string scriptPath = Path.Combine(scriptsDir, asmFile);
-                        if (File.Exists(scriptPath)) return Assembly.LoadFrom(scriptPath);
-                        string monoPath = Path.Combine(monoLibDir, asmFile);
-                        if (File.Exists(monoPath)) return Assembly.LoadFrom(monoPath);
-                        return null;
-                    };
-
-                    string v2Path = Path.Combine(scriptsDir, "ScriptHookVDotNet2.dll");
-                    string v3Path = Path.Combine(scriptsDir, "ScriptHookVDotNet3.dll");
-                    if (File.Exists(v2Path)) Assembly.LoadFrom(v2Path);
-                    if (File.Exists(v3Path)) Assembly.LoadFrom(v3Path);
                 }
 
                 private static void PollKeyboard()
@@ -243,7 +289,27 @@ jobs:
                             if ((GetAsyncKeyState(0x11) & 0x8000) != 0) key |= Keys.Control;
                             if ((GetAsyncKeyState(0x10) & 0x8000) != 0) key |= Keys.Shift;
                             if ((GetAsyncKeyState(0x12) & 0x8000) != 0) key |= Keys.Alt;
-                            _domain.DoKeyEvent(key, isDown);
+                            var args = new KeyEventArgs(key);
+                            for (int i = 0; i < _scripts.Count; i++)
+                            {
+                                var s = _scripts[i];
+                                try
+                                {
+                                    if (isDown)
+                                    {
+                                        if (s.KeyDownHandler == null)
+                                            s.KeyDownHandler = (KeyEventHandler)s.Instance.GetType().BaseType.GetField("KeyDown", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(s.Instance);
+                                        s.KeyDownHandler?.Invoke(s.Instance, args);
+                                    }
+                                    else
+                                    {
+                                        if (s.KeyUpHandler == null)
+                                            s.KeyUpHandler = (KeyEventHandler)s.Instance.GetType().BaseType.GetField("KeyUp", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(s.Instance);
+                                        s.KeyUpHandler?.Invoke(s.Instance, args);
+                                    }
+                                }
+                                catch { }
+                            }
                         }
                     }
                 }
@@ -272,7 +338,7 @@ jobs:
           "/r:output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll"
         )
 
-        # 1. Core (includes MonoBridgeHost.cs + Mono.CSharp support)
+        # 1. Core
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }
         dotnet exec $roslynCsc /noconfig /nostdlib /target:library /unsafe /optimize+ /langversion:latest /platform:x64 `
           /out:"output/scripts/ScriptHookVDotNet.dll" $refs $coreFiles

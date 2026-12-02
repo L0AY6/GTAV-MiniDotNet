@@ -349,7 +349,7 @@ jobs:
                 }
             }
         }
-'@
+        '@
 
         Set-Content -Path "$coreDir/MonoBridgeHost.cs" -Value $bridgeCode -Encoding UTF8
 

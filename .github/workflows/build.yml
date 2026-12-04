@@ -32,15 +32,6 @@ jobs:
       shell: pwsh
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
-
-    - name: Download Mono C# Compiler (mcs) for .cs Mods
-      shell: pwsh
-      run: |
-        New-Item -ItemType Directory -Force -Path "output/scripts/mono/lib/mono/4.5" | Out-Null
-        dotnet new classlib -n TempPkg -o temp_pkg --force
-        dotnet add temp_pkg/TempPkg.csproj package Mono.CSharp --version 4.0.0.143
-        $dll = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages\mono.csharp" -Filter "Mono.CSharp.dll" -Recurse | Select-Object -First 1
-        Copy-Item $dll.FullName "output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll" -Force
     - name: Patch & Inject Direct MonoBridgeHost into Official Source
       shell: pwsh
       run: |
@@ -58,12 +49,13 @@ jobs:
         $sdPath = "$coreDir/ScriptDomain.cs"
         $sdCode = Get-Content $sdPath -Raw
         $sdCode = $sdCode -replace 'ShadowCopyFiles\s*=\s*"true"', 'ShadowCopyFiles = "false"'
-        $sdCode = $sdCode -replace 'var setup = new AppDomainSetup\(\);', 'var setup = new AppDomainSetup(); setup.ShadowCopyFiles = "false"; setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
-        $sdCode = $sdCode -replace 'AppDomainSetup setup = new AppDomainSetup\(\);', 'AppDomainSetup setup = new AppDomainSetup(); setup.ShadowCopyFiles = "false"; setup.PrivateBinPath = System.IO.Path.Combine(basePath, "mono", "lib", "mono", "4.5");'
+        $sdCode = $sdCode -replace 'public string LookupScriptFilename\(Type scriptType\)\s*\{', 'public string LookupScriptFilename(Type scriptType) { if (scriptType == null) return string.Empty; try {'
+        $sdCode = $sdCode -replace 'return string\.Empty;\s*\}\s*public object InstantiateScript', 'return string.Empty; } catch { return string.Empty; } } public object InstantiateScript'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
 
         $bridgeCode = @'
         using System;
+        using System.CodeDom.Compiler;
         using System.Collections;
         using System.Collections.Generic;
         using System.IO;
@@ -72,7 +64,7 @@ jobs:
         using System.Runtime.InteropServices;
         using System.Runtime.Serialization;
         using System.Windows.Forms;
-        using Mono.CSharp;
+        using Microsoft.CSharp;
 
         namespace GTA
         {
@@ -105,15 +97,6 @@ jobs:
                         if (curProp != null && curProp.GetValue(null) == null)
                         {
                             var fakeDomain = FormatterServices.GetUninitializedObject(sdType);
-                            foreach (var f in sdType.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
-                            {
-                                if (f.FieldType.IsGenericType)
-                                {
-                                    var def = f.FieldType.GetGenericTypeDefinition();
-                                    if (def == typeof(List<>) || def == typeof(Dictionary<,>))
-                                        f.SetValue(fakeDomain, Activator.CreateInstance(f.FieldType));
-                                }
-                            }
                             var curField = sdType.GetField("<CurrentDomain>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic);
                             if (curField != null) curField.SetValue(null, fakeDomain);
                             else if (curProp.CanWrite) curProp.SetValue(null, fakeDomain);
@@ -138,44 +121,39 @@ jobs:
 
                         string sourceText = File.ReadAllText(csPath);
                         bool useV2 = csPath.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                     (sourceText.Contains("GTA.Math") == false && sourceText.Contains("Function.Call"));
+                                     (!sourceText.Contains("GTA.Math") && sourceText.Contains("Function.Call"));
 
-                        var sw = new StringWriter();
-                        var settings = new CompilerSettings
+                        var provider = new CSharpCodeProvider();
+                        var cp = new CompilerParameters
                         {
-                            Target = Target.Library,
-                            OutputFile = outDll,
-                            Unsafe = true,
-                            Optimize = true,
-                            StdLib = false
+                            GenerateExecutable = false,
+                            GenerateInMemory = false,
+                            OutputAssembly = outDll,
+                            CompilerOptions = "/optimize+ /unsafe"
                         };
 
-                        string[] coreDlls = { "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
+                        string[] coreDlls = { "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
                         foreach (var dll in coreDlls)
                         {
                             string p = Path.Combine(monoLibDir, dll);
-                            if (File.Exists(p)) settings.AssemblyReferences.Add(p);
+                            if (File.Exists(p)) cp.ReferencedAssemblies.Add(p);
                         }
 
                         string apiDll = Path.Combine(scriptsDir, useV2 ? "ScriptHookVDotNet2.dll" : "ScriptHookVDotNet3.dll");
-                        if (File.Exists(apiDll)) settings.AssemblyReferences.Add(apiDll);
+                        if (File.Exists(apiDll)) cp.ReferencedAssemblies.Add(apiDll);
 
                         foreach (var dll in Directory.GetFiles(scriptsDir, "*.dll"))
                         {
                             string name = Path.GetFileName(dll);
                             if (name.StartsWith("MiniDotNet") || name.StartsWith("System.") || name.StartsWith("ScriptHookVDotNet", StringComparison.OrdinalIgnoreCase) || name.Equals("Mono.CSharp.dll", StringComparison.OrdinalIgnoreCase)) continue;
-                            settings.AssemblyReferences.Add(dll);
+                            cp.ReferencedAssemblies.Add(dll);
                         }
 
-                        settings.SourceFiles.Add(new SourceFile(csPath, csPath, 1));
-
-                        var ctx = new CompilerContext(settings, new StreamReportPrinter(sw));
-                        var driverType = typeof(CompilerContext).Assembly.GetType("Mono.CSharp.Driver");
-                        var driver = Activator.CreateInstance(driverType, ctx);
-                        bool ok = (bool)driverType.GetMethod("Compile").Invoke(driver, null);
-                        if (!ok)
+                        var results = provider.CompileAssemblyFromFile(cp, csPath);
+                        if (results.Errors.HasErrors)
                         {
-                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + sw.ToString());
+                            var errs = string.Join("\n", results.Errors.Cast<CompilerError>().Where(e => !e.IsWarning).Select(e => e.ToString()));
+                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + errs);
                             return null;
                         }
 
@@ -370,8 +348,7 @@ jobs:
           "/r:$refDir\System.Windows.Forms.dll",
           "/r:$refDir\Microsoft.CSharp.dll",
           "/r:$refDir\System.Xml.dll",
-          "/r:$refDir\System.Xml.Linq.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/Mono.CSharp.dll"
+          "/r:$refDir\System.Xml.Linq.dll"
         )
 
         # 1. Core

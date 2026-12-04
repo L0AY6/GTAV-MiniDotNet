@@ -164,6 +164,13 @@ void InitMonoBridge(const char* baseDir) {
         return;
     }
     LogMessage("[Mono] Domain initialized, opening ScriptHookVDotNet.dll...");
+    char* tmpDll = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PATH);
+    wsprintfA(tmpDll, "%s\\scripts\\mono\\lib\\mono\\4.5\\System.dll", baseDir); pAsmOpen(domain, tmpDll);
+    wsprintfA(tmpDll, "%s\\scripts\\mono\\lib\\mono\\4.5\\System.Core.dll", baseDir); pAsmOpen(domain, tmpDll);
+    wsprintfA(tmpDll, "%s\\scripts\\mono\\lib\\mono\\4.5\\System.Drawing.dll", baseDir); pAsmOpen(domain, tmpDll);
+    wsprintfA(tmpDll, "%s\\scripts\\mono\\lib\\mono\\4.5\\System.Windows.Forms.dll", baseDir); pAsmOpen(domain, tmpDll);
+    wsprintfA(tmpDll, "%s\\scripts\\mono\\lib\\mono\\4.5\\Mono.CSharp.dll", baseDir); pAsmOpen(domain, tmpDll);
+    HeapFree(GetProcessHeap(), 0, tmpDll);
 
     void* asmShim = pAsmOpen(domain, shimPath);
     if (!asmShim) {

@@ -366,8 +366,12 @@ jobs:
           "/r:$refDir\Microsoft.CSharp.dll",
           "/r:$refDir\System.Xml.dll",
           "/r:$refDir\System.Xml.Linq.dll",
+          "/r:$refDir\Facades\netstandard.dll",
           "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.CSharp.dll"
+          "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.CSharp.dll",
+          "/r:output/scripts/mono/lib/mono/4.5/System.Collections.Immutable.dll",
+          "/r:output/scripts/mono/lib/mono/4.5/System.Reflection.Metadata.dll",
+          "/r:output/scripts/mono/lib/mono/4.5/System.Memory.dll"
         )
 
         # 1. Core

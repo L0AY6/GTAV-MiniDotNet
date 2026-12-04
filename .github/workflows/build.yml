@@ -32,6 +32,22 @@ jobs:
       shell: pwsh
       run: |
         dotnet publish CoreBridge/MiniDotNet.Core.csproj -c Release -r win-x64 -o output/scripts
+
+    - name: Download Roslyn C# Compiler (NetStandard2.0 for Mono)
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path "output/scripts/mono/lib/mono/4.5" | Out-Null
+        dotnet new classlib -n TempPkg -o temp_pkg --force
+        dotnet add temp_pkg/TempPkg.csproj package Microsoft.CodeAnalysis.CSharp --version 3.11.0
+        dotnet publish temp_pkg/TempPkg.csproj -c Release -o temp_pub
+        Copy-Item "temp_pub/Microsoft.CodeAnalysis.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/Microsoft.CodeAnalysis.CSharp.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/System.Collections.Immutable.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/System.Reflection.Metadata.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/System.Runtime.CompilerServices.Unsafe.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/System.Memory.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/System.Buffers.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Copy-Item "temp_pub/System.Numerics.Vectors.dll" "output/scripts/mono/lib/mono/4.5/" -Force
     - name: Patch & Inject Direct MonoBridgeHost into Official Source
       shell: pwsh
       run: |
@@ -50,11 +66,12 @@ jobs:
         $sdCode = Get-Content $sdPath -Raw
         $sdCode = $sdCode -replace 'ShadowCopyFiles\s*=\s*"true"', 'ShadowCopyFiles = "false"'
         $sdCode = $sdCode -replace 'public string LookupScriptFilename\(Type scriptType\)\s*\{', 'public string LookupScriptFilename(Type scriptType) { return string.Empty;'
+        $sdCode = $sdCode -replace 'internal Script LookupScript\(object scriptInstance\)\s*\{', 'internal Script LookupScript(object scriptInstance) { return null;'
+        $sdCode = $sdCode -replace 'public Script LookupScript\(object scriptInstance\)\s*\{', 'public Script LookupScript(object scriptInstance) { return null;'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
 
         $bridgeCode = @'
         using System;
-        using System.CodeDom.Compiler;
         using System.Collections;
         using System.Collections.Generic;
         using System.IO;
@@ -63,7 +80,8 @@ jobs:
         using System.Runtime.InteropServices;
         using System.Runtime.Serialization;
         using System.Windows.Forms;
-        using Microsoft.CSharp;
+        using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.CSharp;
 
         namespace GTA
         {
@@ -122,38 +140,42 @@ jobs:
                         bool useV2 = csPath.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                      (!sourceText.Contains("GTA.Math") && sourceText.Contains("Function.Call"));
 
-                        var provider = new CSharpCodeProvider();
-                        var cp = new CompilerParameters
-                        {
-                            GenerateExecutable = false,
-                            GenerateInMemory = false,
-                            OutputAssembly = outDll,
-                            CompilerOptions = "/optimize+ /unsafe"
-                        };
-
-                        string[] coreDlls = { "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
+                        var syntaxTree = CSharpSyntaxTree.ParseText(sourceText);
+                        var refs = new List<MetadataReference>();
+                        string[] coreDlls = { "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "Microsoft.CSharp.dll", "System.Xml.dll" };
                         foreach (var dll in coreDlls)
                         {
                             string p = Path.Combine(monoLibDir, dll);
-                            if (File.Exists(p)) cp.ReferencedAssemblies.Add(p);
+                            if (File.Exists(p)) refs.Add(MetadataReference.CreateFromFile(p));
                         }
 
                         string apiDll = Path.Combine(scriptsDir, useV2 ? "ScriptHookVDotNet2.dll" : "ScriptHookVDotNet3.dll");
-                        if (File.Exists(apiDll)) cp.ReferencedAssemblies.Add(apiDll);
+                        if (File.Exists(apiDll)) refs.Add(MetadataReference.CreateFromFile(apiDll));
 
                         foreach (var dll in Directory.GetFiles(scriptsDir, "*.dll"))
                         {
                             string name = Path.GetFileName(dll);
-                            if (name.StartsWith("MiniDotNet") || name.StartsWith("System.") || name.StartsWith("ScriptHookVDotNet", StringComparison.OrdinalIgnoreCase) || name.Equals("Mono.CSharp.dll", StringComparison.OrdinalIgnoreCase)) continue;
-                            cp.ReferencedAssemblies.Add(dll);
+                            if (name.StartsWith("MiniDotNet") || name.StartsWith("System.") || name.StartsWith("ScriptHookVDotNet", StringComparison.OrdinalIgnoreCase)) continue;
+                            try { refs.Add(MetadataReference.CreateFromFile(dll)); } catch { }
                         }
 
-                        var results = provider.CompileAssemblyFromFile(cp, csPath);
-                        if (results.Errors.HasErrors)
+                        var compilation = CSharpCompilation.Create(
+                            Path.GetFileNameWithoutExtension(outDll),
+                            new[] { syntaxTree },
+                            refs,
+                            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, optimizationLevel: OptimizationLevel.Release)
+                        );
+
+                        using (var ms = new MemoryStream())
                         {
-                            var errs = string.Join("\n", results.Errors.Cast<CompilerError>().Where(e => !e.IsWarning).Select(e => e.ToString()));
-                            SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + errs);
-                            return null;
+                            var result = compilation.Emit(ms);
+                            if (!result.Success)
+                            {
+                                var errs = string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+                                SHVDN.Log.Message(SHVDN.Log.Level.Error, "CS Compile Error in " + Path.GetFileName(csPath) + ":\n" + errs);
+                                return null;
+                            }
+                            File.WriteAllBytes(outDll, ms.ToArray());
                         }
 
                         SHVDN.Log.Message(SHVDN.Log.Level.Info, "Compiled .cs mod: " + Path.GetFileName(csPath));
@@ -241,12 +263,12 @@ jobs:
                             SHVDN.Log.Message(SHVDN.Log.Level.Info, "MiniDotNet Direct Official Engine Initializing...");
                             EnsureFakeDomain(scriptsDir);
 
-                            string[] ignoreDlls = { "MiniDotNet.Core.dll", "ScriptHookVDotNet.dll", "ScriptHookVDotNet2.dll", "ScriptHookVDotNet3.dll", "NativeUI.dll", "Mono.CSharp.dll" };
+                            string[] ignoreDlls = { "MiniDotNet.Core.dll", "ScriptHookVDotNet.dll", "ScriptHookVDotNet2.dll", "ScriptHookVDotNet3.dll", "NativeUI.dll" };
 
                             foreach (string dll in Directory.GetFiles(scriptsDir, "*.dll"))
                             {
                                 string name = Path.GetFileName(dll);
-                                if (ignoreDlls.Any(x => x.Equals(name, StringComparison.OrdinalIgnoreCase)) || name.StartsWith("LemonUI", StringComparison.OrdinalIgnoreCase) || name.StartsWith("System.", StringComparison.OrdinalIgnoreCase))
+                                if (ignoreDlls.Any(x => x.Equals(name, StringComparison.OrdinalIgnoreCase)) || name.StartsWith("LemonUI", StringComparison.OrdinalIgnoreCase) || name.StartsWith("System.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase))
                                     continue;
                                 LoadAssemblyScripts(dll, scriptsDir);
                             }
@@ -347,7 +369,9 @@ jobs:
           "/r:$refDir\System.Windows.Forms.dll",
           "/r:$refDir\Microsoft.CSharp.dll",
           "/r:$refDir\System.Xml.dll",
-          "/r:$refDir\System.Xml.Linq.dll"
+          "/r:$refDir\System.Xml.Linq.dll",
+          "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.dll",
+          "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.CSharp.dll"
         )
 
         # 1. Core

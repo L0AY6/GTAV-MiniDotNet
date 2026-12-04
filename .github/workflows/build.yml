@@ -39,8 +39,11 @@ jobs:
         New-Item -ItemType Directory -Force -Path "output/scripts/mono/lib/mono/4.5" | Out-Null
         dotnet new classlib -n TempPkg -o temp_pkg --force
         dotnet add temp_pkg/TempPkg.csproj package Microsoft.CodeAnalysis.CSharp --version 3.11.0
+        dotnet add temp_pkg/TempPkg.csproj package System.Collections.Immutable --version 5.0.0
+        dotnet add temp_pkg/TempPkg.csproj package System.Reflection.Metadata --version 5.0.0
+        dotnet add temp_pkg/TempPkg.csproj package System.Memory --version 4.5.4
         Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages" -Filter "*.dll" -Recurse | Where-Object {
-          $_.FullName -match "\\lib\\netstandard2\.0\\" -and $_.Name -notmatch "resources\.dll$"
+          $_.FullName -match "\\lib\\(netstandard2\.0|net461|net472)\\" -and $_.Name -notmatch "resources\.dll$"
         } | ForEach-Object {
           Copy-Item $_.FullName "output/scripts/mono/lib/mono/4.5/" -Force
         }
@@ -357,6 +360,8 @@ jobs:
         $refDir = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
         $roslynCsc = (Get-ChildItem "C:\Program Files\dotnet\sdk" -Filter "csc.dll" -Recurse | Select-Object -First 1).FullName
 
+        $monoRefs = Get-ChildItem -Path "output/scripts/mono/lib/mono/4.5" -Filter "*.dll" | ForEach-Object { "/r:$($_.FullName)" }
+
         $refs = @(
           "/r:$refDir\mscorlib.dll",
           "/r:$refDir\System.dll",
@@ -366,13 +371,8 @@ jobs:
           "/r:$refDir\Microsoft.CSharp.dll",
           "/r:$refDir\System.Xml.dll",
           "/r:$refDir\System.Xml.Linq.dll",
-          "/r:$refDir\Facades\netstandard.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/Microsoft.CodeAnalysis.CSharp.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/System.Collections.Immutable.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/System.Reflection.Metadata.dll",
-          "/r:output/scripts/mono/lib/mono/4.5/System.Memory.dll"
-        )
+          "/r:$refDir\Facades\netstandard.dll"
+        ) + $monoRefs
 
         # 1. Core
         $coreFiles = Get-ChildItem -Path "$srcRoot/core" -Filter "*.cs" | ForEach-Object { $_.FullName }

@@ -39,15 +39,11 @@ jobs:
         New-Item -ItemType Directory -Force -Path "output/scripts/mono/lib/mono/4.5" | Out-Null
         dotnet new classlib -n TempPkg -o temp_pkg --force
         dotnet add temp_pkg/TempPkg.csproj package Microsoft.CodeAnalysis.CSharp --version 3.11.0
-        dotnet publish temp_pkg/TempPkg.csproj -c Release -o temp_pub
-        Copy-Item "temp_pub/Microsoft.CodeAnalysis.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/Microsoft.CodeAnalysis.CSharp.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/System.Collections.Immutable.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/System.Reflection.Metadata.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/System.Runtime.CompilerServices.Unsafe.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/System.Memory.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/System.Buffers.dll" "output/scripts/mono/lib/mono/4.5/" -Force
-        Copy-Item "temp_pub/System.Numerics.Vectors.dll" "output/scripts/mono/lib/mono/4.5/" -Force
+        Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages" -Filter "*.dll" -Recurse | Where-Object {
+          $_.FullName -match "\\lib\\netstandard2\.0\\" -and $_.Name -notmatch "resources\.dll$"
+        } | ForEach-Object {
+          Copy-Item $_.FullName "output/scripts/mono/lib/mono/4.5/" -Force
+        }
     - name: Patch & Inject Direct MonoBridgeHost into Official Source
       shell: pwsh
       run: |

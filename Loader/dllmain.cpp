@@ -52,7 +52,6 @@ bool g_MonoReady = false;
 bool g_MonoOff = false;
 bool g_MonoExcLogged = false;
 int g_MonoWait = 0;
-int g_Iter = 0;
 
 void LogMessage(const char* msg) {
     HANDLE hFile = CreateFileA("MiniDotNet.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -80,10 +79,6 @@ void LogF(const char* fmt, ...) {
     buf[n] = 0;
     LogMessage(buf);
     HeapFree(GetProcessHeap(), 0, buf);
-}
-
-bool PathExists(const char* p) {
-    return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
 }
 extern "C" __declspec(dllexport) void __cdecl BridgeNativeInit(uint64_t hash) {
     if (pNativeInit) pNativeInit(hash);
@@ -130,17 +125,8 @@ void LogMonoException(void* exc) {
     if (pMonoFree) pMonoFree(utf8);
 }
 
-void PreloadCoreDll(void* domain, mono_domain_assembly_open_t pAsmOpen, const char* baseDir, const char* dllName) {
-    char* full = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PATH);
-    wsprintfA(full, "%s\\scripts\\mono\\lib\\mono\\4.5\\%s", baseDir, dllName);
-    if (PathExists(full)) {
-        void* a = pAsmOpen(domain, full);
-        LogF("[Mono] Preload %s => %s", dllName, a ? "OK" : "FAIL");
-    }
-    HeapFree(GetProcessHeap(), 0, full);
-}
-
 void InitMonoBridge(const char* baseDir) {
+    LogMessage("[Mono] Starting lightweight InitMonoBridge...");
     char* monoDllPath = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PATH);
     char* libDir = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PATH);
     char* etcDir = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PATH);
@@ -156,6 +142,7 @@ void InitMonoBridge(const char* baseDir) {
         LogF("[Mono] LoadLibrary FAILED, error %lu", GetLastError());
         return;
     }
+    LogMessage("[Mono] DLL loaded, initializing runtime...");
 
     auto pSetDirs = (mono_set_dirs_t)GetProcAddress(hMono, "mono_set_dirs");
     auto pJitInit = (mono_jit_init_version_t)GetProcAddress(hMono, "mono_jit_init_version");
@@ -172,16 +159,11 @@ void InitMonoBridge(const char* baseDir) {
 
     if (pSetDirs) pSetDirs(libDir, etcDir);
     void* domain = pJitInit("MiniDotNetDomain", "v4.0.30319");
-    if (!domain) return;
-
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "System.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "System.Core.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "System.Xml.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "System.Configuration.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "Mono.Security.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "System.Drawing.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "System.Windows.Forms.dll");
-    PreloadCoreDll(domain, pAsmOpen, baseDir, "Microsoft.CSharp.dll");
+    if (!domain) {
+        LogMessage("[Mono] mono_jit_init_version FAILED!");
+        return;
+    }
+    LogMessage("[Mono] Domain initialized, opening ScriptHookVDotNet.dll...");
 
     void* asmShim = pAsmOpen(domain, shimPath);
     if (!asmShim) {
@@ -191,7 +173,10 @@ void InitMonoBridge(const char* baseDir) {
 
     void* img = pGetImage(asmShim);
     void* klass = img ? pClassFromName(img, "GTA", "MonoBridgeHost") : nullptr;
-    if (!klass) return;
+    if (!klass) {
+        LogMessage("[Mono] MonoBridgeHost class not found!");
+        return;
+    }
 
     g_MonoTickMethod = pGetMethod(klass, "TickAll", 0);
     if (!g_MonoTickMethod) return;
@@ -270,7 +255,7 @@ void ScriptMain() {
 
         if (!g_MonoReady && !g_MonoOff) {
             g_MonoWait++;
-            if (g_MonoWait == 200) InitMonoBridge(ansiDir);
+            if (g_MonoWait == 300) InitMonoBridge(ansiDir);
         } else if (g_MonoReady && g_MonoTickMethod && pMonoInvoke) {
             void* exc = nullptr;
             pMonoInvoke(g_MonoTickMethod, nullptr, nullptr, &exc);

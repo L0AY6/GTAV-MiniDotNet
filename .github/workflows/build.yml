@@ -107,9 +107,11 @@ jobs:
                             var fakeDomain = FormatterServices.GetUninitializedObject(sdType);
                             foreach (var f in sdType.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
                             {
-                                if (f.FieldType.IsGenericType && f.FieldType.GetGenericTypeDefinition() == typeof(List<>))
+                                if (f.FieldType.IsGenericType)
                                 {
-                                    f.SetValue(fakeDomain, Activator.CreateInstance(f.FieldType));
+                                    var def = f.FieldType.GetGenericTypeDefinition();
+                                    if (def == typeof(List<>) || def == typeof(Dictionary<,>))
+                                        f.SetValue(fakeDomain, Activator.CreateInstance(f.FieldType));
                                 }
                             }
                             var curField = sdType.GetField("<CurrentDomain>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic);
@@ -165,7 +167,7 @@ jobs:
                             settings.AssemblyReferences.Add(dll);
                         }
 
-                        settings.SourceFiles.Add(new SourceFile(Path.GetFileName(csPath), csPath, 1));
+                        settings.SourceFiles.Add(new SourceFile(csPath, csPath, 1));
 
                         var ctx = new CompilerContext(settings, new StreamReportPrinter(sw));
                         var driverType = typeof(CompilerContext).Assembly.GetType("Mono.CSharp.Driver");

@@ -49,8 +49,7 @@ jobs:
         $sdPath = "$coreDir/ScriptDomain.cs"
         $sdCode = Get-Content $sdPath -Raw
         $sdCode = $sdCode -replace 'ShadowCopyFiles\s*=\s*"true"', 'ShadowCopyFiles = "false"'
-        $sdCode = $sdCode -replace 'public string LookupScriptFilename\(Type scriptType\)\s*\{', 'public string LookupScriptFilename(Type scriptType) { if (scriptType == null) return string.Empty; try {'
-        $sdCode = $sdCode -replace 'return string\.Empty;\s*\}\s*public object InstantiateScript', 'return string.Empty; } catch { return string.Empty; } } public object InstantiateScript'
+        $sdCode = $sdCode -replace 'public string LookupScriptFilename\(Type scriptType\)\s*\{', 'public string LookupScriptFilename(Type scriptType) { return string.Empty;'
         Set-Content -Path $sdPath -Value $sdCode -Encoding UTF8
 
         $bridgeCode = @'
